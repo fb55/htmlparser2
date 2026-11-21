@@ -112,7 +112,7 @@ All callbacks are optional. The handler object you pass to `Parser` may implemen
 | `decodeEntities`          | `boolean` | `true`     | Decode HTML entities (e.g. `&amp;` -> `&`).                                                                                                                |
 | `lowerCaseTags`           | `boolean` | `!xmlMode` | Lowercase tag names.                                                                                                                                       |
 | `lowerCaseAttributeNames` | `boolean` | `!xmlMode` | Lowercase attribute names.                                                                                                                                 |
-| `recognizeSelfClosing`    | `boolean` | `xmlMode`  | Recognize self-closing tags (e.g. `<br/>`). Always enabled in `xmlMode`.                                                                                   |
+| `recognizeSelfClosing`    | `boolean` | `xmlMode`  | Recognize self-closing tags (e.g. `<br/>`). Always enabled in `xmlMode`. If set in HTML, `/>` also closes raw-text and RCDATA elements, unlike browsers.   |
 | `recognizeCDATA`          | `boolean` | `xmlMode`  | Recognize CDATA sections as text. Always enabled in `xmlMode`.                                                                                             |
 
 ### Usage with streams
