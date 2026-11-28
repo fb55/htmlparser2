@@ -1,0 +1,19 @@
+src/Tokenizer.spec.ts
+  s_02536abd0ed61b::t_62c19161b5eef8 195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10b7df8813fba5f7752210eb5a62271a7254dcfb",
+  "prompts": {},
+  "sessions": {
+    "s_02536abd0ed61b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e7318cbd-3b58-40ab-87e9-4ab3456d2236",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Felix Boehm <188768+fb55@users.noreply.github.com>"
+    }
+  }
+}
