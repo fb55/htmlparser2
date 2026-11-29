@@ -1,7 +1,12 @@
 src/Tokenizer.spec.ts
   s_90be5003c422ef::t_d8fb98854bb332 299-318
+  s_7e0db00896eb43::t_d85cfb69015b33 299-318
 src/Tokenizer.ts
   s_1f14fcb979a961::t_e3681d6bdab921 113-124,214-215,608-622,624,629-652,1220
+  s_7e0db00896eb43::t_ddcff05e2e399f 620,629-630,633,640-642,645-646,651
+  s_7e0db00896eb43::t_5013ca67c1c2bd 612-615
+  s_7e0db00896eb43::t_df92593d1d83c9 621-622,652
+  s_7e0db00896eb43::t_ba718a696a6806 616-619
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -16,6 +21,14 @@ src/Tokenizer.ts
         "model": "gpt-6.2-sol"
       },
       "human_author": "Felix Boehm <188768+fb55@users.noreply.github.com>"
+    },
+    "s_7e0db00896eb43": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30d26772-c5ad-4dbc-a202-336986559fad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
     },
     "s_90be5003c422ef": {
       "agent_id": {
