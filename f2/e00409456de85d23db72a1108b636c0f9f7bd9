@@ -1,0 +1,16 @@
+src/Parser.spec.ts
+  h_c09f8bd1046292 1121-1188
+src/Parser.ts
+  h_c09f8bd1046292 538-539,544-546,580-581,691-697,837,839,950,1458-1460,1631,1634-1636,2137,2160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2e00409456de85d23db72a1108b636c0f9f7bd9",
+  "prompts": {},
+  "humans": {
+    "h_c09f8bd1046292": {
+      "author": "Felix Boehm <188768+fb55@users.noreply.github.com>"
+    }
+  }
+}
