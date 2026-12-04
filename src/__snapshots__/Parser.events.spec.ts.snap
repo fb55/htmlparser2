@@ -2322,6 +2322,100 @@ exports[`Events > Lowercase tags 1`] = `
 ]
 `;
 
+exports[`Events > MathML integration point name in SVG is not an integration point 1`] = `
+[
+  {
+    "$event": "opentagname",
+    "data": [
+      "svg",
+    ],
+    "endIndex": 4,
+    "startIndex": 0,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "svg",
+      {},
+      false,
+    ],
+    "endIndex": 4,
+    "startIndex": 0,
+  },
+  {
+    "$event": "opentagname",
+    "data": [
+      "mi",
+    ],
+    "endIndex": 8,
+    "startIndex": 5,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "mi",
+      {},
+      false,
+    ],
+    "endIndex": 8,
+    "startIndex": 5,
+  },
+  {
+    "$event": "opentagname",
+    "data": [
+      "style",
+    ],
+    "endIndex": 15,
+    "startIndex": 9,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "style",
+      {},
+      false,
+    ],
+    "endIndex": 15,
+    "startIndex": 9,
+  },
+  {
+    "$event": "text",
+    "data": [
+      "&",
+    ],
+    "endIndex": 20,
+    "startIndex": 16,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "style",
+      false,
+    ],
+    "endIndex": 28,
+    "startIndex": 21,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "mi",
+      false,
+    ],
+    "endIndex": 33,
+    "startIndex": 29,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "svg",
+      false,
+    ],
+    "endIndex": 39,
+    "startIndex": 34,
+  },
+]
+`;
+
 exports[`Events > Multi-byte entity 1`] = `
 [
   {
@@ -2573,6 +2667,127 @@ exports[`Events > SVG integration point closing with unclosed child 1`] = `
     ],
     "endIndex": 52,
     "startIndex": 48,
+  },
+]
+`;
+
+exports[`Events > SVG integration point name in MathML is not an integration point 1`] = `
+[
+  {
+    "$event": "opentagname",
+    "data": [
+      "math",
+    ],
+    "endIndex": 5,
+    "startIndex": 0,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "math",
+      {},
+      false,
+    ],
+    "endIndex": 5,
+    "startIndex": 0,
+  },
+  {
+    "$event": "opentagname",
+    "data": [
+      "desc",
+    ],
+    "endIndex": 11,
+    "startIndex": 6,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "desc",
+      {},
+      false,
+    ],
+    "endIndex": 11,
+    "startIndex": 6,
+  },
+  {
+    "$event": "opentagname",
+    "data": [
+      "iframe",
+    ],
+    "endIndex": 19,
+    "startIndex": 12,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "iframe",
+      {},
+      false,
+    ],
+    "endIndex": 19,
+    "startIndex": 12,
+  },
+  {
+    "$event": "opentagname",
+    "data": [
+      "b",
+    ],
+    "endIndex": 22,
+    "startIndex": 20,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "b",
+      {},
+      false,
+    ],
+    "endIndex": 22,
+    "startIndex": 20,
+  },
+  {
+    "$event": "text",
+    "data": [
+      "x",
+    ],
+    "endIndex": 23,
+    "startIndex": 23,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "b",
+      false,
+    ],
+    "endIndex": 27,
+    "startIndex": 24,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "iframe",
+      false,
+    ],
+    "endIndex": 36,
+    "startIndex": 28,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "desc",
+      false,
+    ],
+    "endIndex": 43,
+    "startIndex": 37,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "math",
+      false,
+    ],
+    "endIndex": 50,
+    "startIndex": 44,
   },
 ]
 `;
