@@ -1,0 +1,31 @@
+package-lock.json
+  s_3c814b08742cb8::t_2f394a8d249baa 21,1575-1577,1582,1592-1603,1636-1638,1641
+package.json
+  s_18702ed5c46703::t_6815a24428cc3f 70
+src/__snapshots__/FeedHandler.spec.ts.snap
+  s_18702ed5c46703::t_b8cc82debf0572 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "24d191294ec8d1b443bb9f804f63f2a42a9fb891",
+  "prompts": {},
+  "sessions": {
+    "s_18702ed5c46703": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24112-52f7-70f1-9a8d-2f4d1180485d",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Felix Boehm <188768+fb55@users.noreply.github.com>"
+    },
+    "s_3c814b08742cb8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2fbddc18-3fc5-4d86-87d6-8c79728a2c01",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Felix Boehm <188768+fb55@users.noreply.github.com>"
+    }
+  }
+}
