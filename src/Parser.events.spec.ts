@@ -224,6 +224,11 @@ describe("Events", () => {
     it("MathML integration point name in SVG is not an integration point", () =>
         runTest("<svg><mi><style>&amp;</style></mi></svg>"));
 
+    it("nested foreign root keeps the enclosing namespace", () =>
+        runTest(
+            "<svg><math><desc><iframe><b>x</b></iframe></desc></math></svg>",
+        ));
+
     it("SVG tag case adjustment", () =>
         runTest("<svg><foreignObject><b>x</b></foreignObject></svg>"));
 

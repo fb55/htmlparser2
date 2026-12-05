@@ -5600,6 +5600,127 @@ exports[`Events > named entities 1`] = `
 ]
 `;
 
+exports[`Events > nested foreign root keeps the enclosing namespace 1`] = `
+[
+  {
+    "$event": "opentagname",
+    "data": [
+      "svg",
+    ],
+    "endIndex": 4,
+    "startIndex": 0,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "svg",
+      {},
+      false,
+    ],
+    "endIndex": 4,
+    "startIndex": 0,
+  },
+  {
+    "$event": "opentagname",
+    "data": [
+      "math",
+    ],
+    "endIndex": 10,
+    "startIndex": 5,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "math",
+      {},
+      false,
+    ],
+    "endIndex": 10,
+    "startIndex": 5,
+  },
+  {
+    "$event": "opentagname",
+    "data": [
+      "desc",
+    ],
+    "endIndex": 16,
+    "startIndex": 11,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "desc",
+      {},
+      false,
+    ],
+    "endIndex": 16,
+    "startIndex": 11,
+  },
+  {
+    "$event": "opentagname",
+    "data": [
+      "iframe",
+    ],
+    "endIndex": 24,
+    "startIndex": 17,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "iframe",
+      {},
+      false,
+    ],
+    "endIndex": 24,
+    "startIndex": 17,
+  },
+  {
+    "$event": "text",
+    "data": [
+      "<b>x</b>",
+    ],
+    "endIndex": 32,
+    "startIndex": 25,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "iframe",
+      false,
+    ],
+    "endIndex": 41,
+    "startIndex": 33,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "desc",
+      false,
+    ],
+    "endIndex": 48,
+    "startIndex": 42,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "math",
+      false,
+    ],
+    "endIndex": 55,
+    "startIndex": 49,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "svg",
+      false,
+    ],
+    "endIndex": 61,
+    "startIndex": 56,
+  },
+]
+`;
+
 exports[`Events > numeric entities 1`] = `
 [
   {

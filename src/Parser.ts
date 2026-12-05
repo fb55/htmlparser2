@@ -434,13 +434,22 @@ export class Parser implements Callbacks {
             }
 
             if (this.htmlMode) {
+                const context =
+                    this.foreignContext[this.foreignContext.length - 1];
+                // Nested `svg`/`math` stay in the enclosing foreign namespace.
                 if (name === "svg") {
-                    this.foreignContext.push(ForeignContext.Svg);
+                    this.foreignContext.push(
+                        context === ForeignContext.None
+                            ? ForeignContext.Svg
+                            : context,
+                    );
                 } else if (name === "math") {
-                    this.foreignContext.push(ForeignContext.MathML);
+                    this.foreignContext.push(
+                        context === ForeignContext.None
+                            ? ForeignContext.MathML
+                            : context,
+                    );
                 } else if (htmlIntegrationElements.has(name)) {
-                    const context =
-                        this.foreignContext[this.foreignContext.length - 1];
                     this.foreignContext.push(
                         (context === ForeignContext.Svg &&
                             svgIntegrationElements.has(name)) ||
