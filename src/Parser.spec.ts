@@ -199,6 +199,26 @@ describe("API", () => {
         ]);
     });
 
+    it("should keep the trailing `?` when the instruction is split across chunks", () => {
+        const onprocessinginstruction = vi.fn();
+
+        const parser = new Parser(
+            {
+                onprocessinginstruction,
+            },
+            { xmlMode: true },
+        );
+
+        // Split the instruction, so the slice has to span two chunks.
+        parser.write('<?xml version="1.0"');
+        parser.end("?>");
+
+        expect(onprocessinginstruction).toHaveBeenCalledWith(
+            "?xml",
+            '?xml version="1.0"?',
+        );
+    });
+
     it("should not include the closing `?` in processing instruction names", () => {
         const onprocessinginstruction = vi.fn();
 
