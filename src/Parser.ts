@@ -303,6 +303,7 @@ export class Parser implements Callbacks {
     private writeIndex = 0;
     /** Indicates whether the parser has finished running / `.end` has been called. */
     private ended = false;
+    private resetGeneration = 0;
     /** The start index of the last event. */
     startIndex = 0;
     /** The end index of the last event. */
@@ -819,10 +820,11 @@ export class Parser implements Callbacks {
         if (this.cbs.onclosetag) {
             // Set the end index for all remaining tags
             this.endIndex = this.startIndex;
+            const generation = this.resetGeneration;
             for (let index = this.stack.length - 1; index >= 0; index--) {
-                // A callback may have reset the parser.
-                if (index >= this.stack.length) break;
                 this.cbs.onclosetag(this.stack[index], true);
+                // A reset can start a new document, even refilling the stack.
+                if (generation !== this.resetGeneration) return;
             }
         }
         this.cbs.onend?.();
@@ -834,6 +836,7 @@ export class Parser implements Callbacks {
     reset(): void {
         this.cbs.onreset?.();
         this.tokenizer.reset();
+        this.resetGeneration++;
         this.tagname = "";
         this.attribname = "";
         this.attribvalue = "";

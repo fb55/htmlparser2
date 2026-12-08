@@ -384,6 +384,27 @@ describe("API", () => {
         expect(closed).toStrictEqual(["c", "b"]);
     });
 
+    it("should not finish a new document started during an implied close at EOF", () => {
+        const events: string[] = [];
+        const parser = new Parser({
+            onparserinit(p) {
+                if (events.length > 0) p.write("<next>");
+            },
+            onclosetag(name) {
+                events.push(name);
+                if (name === "b") parser.reset();
+            },
+            onend() {
+                events.push("end");
+            },
+        });
+
+        parser.end("<a><b><c>");
+        expect(events).toStrictEqual(["c", "b"]);
+        parser.end();
+        expect(events).toStrictEqual(["c", "b", "next", "end"]);
+    });
+
     it.each(["abc", "<!--ab", "&amp"])(
         "should only handle the end of %s once after pause/resume",
         (input) => {
