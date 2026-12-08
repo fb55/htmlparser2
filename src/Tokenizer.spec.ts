@@ -243,7 +243,7 @@ describe("Tokenizer", () => {
         expect(tokenize("</>")).toMatchSnapshot();
     });
 
-    it.each(["a</b ", "a<b /"])(
+    it.each(["a</b ", "a<b /", "a<b", "a<s", "a<scr", "a<script", "a<xmp"])(
         "should not emit text for an unfinished tag at EOF for %s",
         (input) => {
             for (let split = 0; split <= input.length; split++) {
