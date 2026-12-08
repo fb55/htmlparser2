@@ -209,6 +209,7 @@ export default class Tokenizer {
     private sequenceIndex = 0;
     /** Indicates whether the end of the input has been handled. */
     private finished = false;
+    private resetGeneration = 0;
     /** Indicates whether the tokenizer has been paused. */
     running = true;
 
@@ -1030,15 +1031,18 @@ export default class Tokenizer {
     }
 
     private finish() {
+        // A trailing callback can reset and even finish another document.
+        const generation = this.resetGeneration;
         this.finished = true;
         if (this.state === State.InEntity) {
             this.entityDecoder.end();
+            if (generation !== this.resetGeneration) return;
             this.state = this.baseState;
         }
 
         this.handleTrailingData();
 
-        this.cbs.onend();
+        if (generation === this.resetGeneration) this.cbs.onend();
     }
 
     private handleTrailingCommentLikeData(endIndex: number): boolean {
@@ -1175,6 +1179,7 @@ export default class Tokenizer {
     }
 
     reset(): void {
+        this.resetGeneration++;
         this.state = State.Text;
         this.buffer = "";
         this.sectionStart = 0;

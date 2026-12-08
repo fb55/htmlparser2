@@ -535,10 +535,11 @@ export class Parser implements Callbacks {
      * @internal
      */
     ontext(start: number, endIndex: number): void {
+        const generation = this.resetGeneration;
         const data = this.getSlice(start, endIndex);
         this.endIndex = endIndex - 1;
         this.cbs.ontext?.(data);
-        this.startIndex = endIndex;
+        if (generation === this.resetGeneration) this.startIndex = endIndex;
     }
 
     /**
@@ -547,9 +548,10 @@ export class Parser implements Callbacks {
      * @internal
      */
     ontextentity(cp: number, endIndex: number): void {
+        const generation = this.resetGeneration;
         this.endIndex = endIndex - 1;
         this.cbs.ontext?.(fromCodePoint(cp));
-        this.startIndex = endIndex;
+        if (generation === this.resetGeneration) this.startIndex = endIndex;
     }
 
     /** @internal */
@@ -781,13 +783,15 @@ export class Parser implements Callbacks {
      * @internal
      */
     oncomment(start: number, endIndex: number, offset: number): void {
+        const generation = this.resetGeneration;
         this.endIndex = endIndex;
 
         this.cbs.oncomment?.(this.getSlice(start, endIndex - offset));
+        if (generation !== this.resetGeneration) return;
         this.cbs.oncommentend?.();
 
         // Set `startIndex` for next node
-        this.startIndex = endIndex + 1;
+        if (generation === this.resetGeneration) this.startIndex = endIndex + 1;
     }
 
     /**
@@ -797,22 +801,26 @@ export class Parser implements Callbacks {
      * @internal
      */
     oncdata(start: number, endIndex: number, offset: number): void {
+        const generation = this.resetGeneration;
         this.endIndex = endIndex;
         const value = this.getSlice(start, endIndex - offset);
 
         if (!this.htmlMode || this.options.recognizeCDATA) {
             this.cbs.oncdatastart?.();
+            if (generation !== this.resetGeneration) return;
             this.cbs.ontext?.(value);
+            if (generation !== this.resetGeneration) return;
             this.cbs.oncdataend?.();
         } else if (this.isCurrentNodeForeign()) {
             this.cbs.ontext?.(value);
         } else {
             this.cbs.oncomment?.(`[CDATA[${value}]]`);
+            if (generation !== this.resetGeneration) return;
             this.cbs.oncommentend?.();
         }
 
         // Set `startIndex` for next node
-        this.startIndex = endIndex + 1;
+        if (generation === this.resetGeneration) this.startIndex = endIndex + 1;
     }
 
     /** @internal */

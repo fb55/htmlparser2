@@ -405,6 +405,66 @@ describe("API", () => {
         expect(events).toStrictEqual(["c", "b", "next", "end"]);
     });
 
+    it.each([
+        ["<!--ab", false],
+        ["&amp", false],
+        ["<", false],
+        ["<![CDATA[ab", true],
+    ] as const)(
+        "should stop processing %s if a trailing callback resets the parser",
+        (input, xmlMode) => {
+            const events: string[] = [];
+            const parser = new Parser(
+                {
+                    onparserinit(p) {
+                        if (events.length > 0) p.write("<nex");
+                    },
+                    onreset() {
+                        events.push("reset");
+                    },
+                    oncomment() {
+                        parser.reset();
+                    },
+                    oncommentend() {
+                        events.push("commentend");
+                    },
+                    ontext() {
+                        parser.reset();
+                    },
+                    oncdataend() {
+                        events.push("cdataend");
+                    },
+                    onclosetag(name) {
+                        events.push(name);
+                    },
+                    onend() {
+                        events.push("end");
+                    },
+                },
+                { xmlMode },
+            );
+
+            parser.end(input);
+            expect(events).toStrictEqual(["reset"]);
+            expect(parser.startIndex).toBe(0);
+            parser.end("t>");
+            expect(events).toStrictEqual(["reset", "next", "end"]);
+        },
+    );
+
+    it("should end a document parsed inside a trailing comment callback only once", () => {
+        const onend = vi.fn();
+        const parser = new Parser({
+            oncomment() {
+                parser.parseComplete("<next>");
+            },
+            onend,
+        });
+
+        parser.end("<!--ab");
+        expect(onend).toHaveBeenCalledTimes(1);
+    });
+
     it.each(["abc", "<!--ab", "&amp"])(
         "should only handle the end of %s once after pause/resume",
         (input) => {
