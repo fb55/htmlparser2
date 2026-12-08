@@ -430,6 +430,33 @@ describe("API", () => {
         expect(events).toStrictEqual(["×", "bar", "end"]);
     });
 
+    it.each(["complete", "partial"])(
+        "should preserve writes from onparserinit after a %s document",
+        (state) => {
+            const onerror = vi.fn();
+            const onopentagname = vi.fn();
+            const parser = new Parser({
+                onparserinit(p) {
+                    p.write("<article");
+                },
+                onopentagname,
+                onerror,
+            });
+
+            if (state === "complete") parser.end(">");
+            else parser.write(' class="unfinished');
+
+            parser.reset();
+            parser.end(">");
+
+            expect(onerror).not.toHaveBeenCalled();
+            expect(onopentagname.mock.calls).toStrictEqual([
+                ["article"],
+                ["article"],
+            ]);
+        },
+    );
+
     it("should parse chunks queued after reset in a callback", () => {
         const texts: string[] = [];
         const parser = new Parser({

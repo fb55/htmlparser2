@@ -842,13 +842,13 @@ export class Parser implements Callbacks {
         this.openCounts = null;
         this.startIndex = 0;
         this.endIndex = 0;
-        this.cbs.onparserinit?.(this);
         this.buffers.length = 0;
         this.foreignContext.length = 0;
         this.foreignContext.unshift(ForeignContext.None);
         this.bufferOffset = 0;
         this.writeIndex = 0;
         this.ended = false;
+        this.cbs.onparserinit?.(this);
     }
 
     /**
