@@ -18,7 +18,7 @@ exports[`parseFeed > (atomFeed) 1`] = `
       "media": [],
     },
   ],
-  "link": "http://example.org/feed/",
+  "link": "http://example.org/",
   "title": "Example Feed",
   "type": "atom",
   "updated": 2003-12-13T18:30:02.000Z,
