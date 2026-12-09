@@ -71,7 +71,7 @@
         "entities": "^9.0.0"
     },
     "devDependencies": {
-        "@biomejs/biome": "^2.6.9",
+        "@biomejs/biome": "^2.6.10",
         "@feedic/eslint-config": "^0.5.0",
         "@types/node": "^26.6.11",
         "eslint": "^10.16.0",
