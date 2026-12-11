@@ -1129,6 +1129,7 @@ export default class Tokenizer {
 
         switch (this.state) {
             case State.InTagName:
+            case State.SpecialStartSequence:
             case State.BeforeAttributeName:
             case State.BeforeAttributeValue:
             case State.AfterAttributeName:
