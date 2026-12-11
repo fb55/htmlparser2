@@ -105,22 +105,32 @@ const voidElements = new Set([
 
 const foreignContextElements = new Set(["math", "svg"]);
 
-/**
- * Elements that can be used to integrate HTML content within foreign namespaces (e.g., SVG or MathML).
- *
- * Entries must use the SVG-adjusted casing (e.g. "foreignObject" not
- * "foreignobject") since they are compared against adjusted tag names.
- */
-const htmlIntegrationElements = new Set([
+/** MathML elements whose content is parsed as HTML. */
+const mathmlIntegrationElements = new Set([
     "mi",
     "mo",
     "mn",
     "ms",
     "mtext",
     "annotation-xml",
-    "foreignObject",
-    "desc",
-    "title",
+]);
+
+/**
+ * SVG elements whose content is parsed as HTML.
+ *
+ * Entries must use the SVG-adjusted casing (e.g. "foreignObject" not
+ * "foreignobject") since they are compared against adjusted tag names.
+ */
+const svgIntegrationElements = new Set(["foreignObject", "desc", "title"]);
+
+/**
+ * Elements that can be used to integrate HTML content within foreign namespaces (e.g., SVG or MathML).
+ * They only switch to HTML in their own namespace; elsewhere they keep the
+ * enclosing context, so each of them still pushes one `foreignContext` entry.
+ */
+const htmlIntegrationElements = new Set([
+    ...mathmlIntegrationElements,
+    ...svgIntegrationElements,
 ]);
 
 const svgTagNameAdjustments = new Map<string, string>([
@@ -424,12 +434,30 @@ export class Parser implements Callbacks {
             }
 
             if (this.htmlMode) {
+                const context =
+                    this.foreignContext[this.foreignContext.length - 1];
+                // Nested `svg`/`math` stay in the enclosing foreign namespace.
                 if (name === "svg") {
-                    this.foreignContext.push(ForeignContext.Svg);
+                    this.foreignContext.push(
+                        context === ForeignContext.None
+                            ? ForeignContext.Svg
+                            : context,
+                    );
                 } else if (name === "math") {
-                    this.foreignContext.push(ForeignContext.MathML);
+                    this.foreignContext.push(
+                        context === ForeignContext.None
+                            ? ForeignContext.MathML
+                            : context,
+                    );
                 } else if (htmlIntegrationElements.has(name)) {
-                    this.foreignContext.push(ForeignContext.None);
+                    this.foreignContext.push(
+                        (context === ForeignContext.Svg &&
+                            svgIntegrationElements.has(name)) ||
+                            (context === ForeignContext.MathML &&
+                                mathmlIntegrationElements.has(name))
+                            ? ForeignContext.None
+                            : context,
+                    );
                 }
             }
         }
