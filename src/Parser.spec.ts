@@ -177,58 +177,48 @@ describe("API", () => {
         );
     });
 
-    it("should keep the trailing `?` of processing instructions (#2562)", () => {
-        const events: unknown[] = [];
-        const p = new Parser(
-            {
-                onprocessinginstruction(name, data) {
-                    events.push([name, data, p.startIndex, p.endIndex]);
+    it.each([
+        [['<?xml version="1.0"?>a']],
+        // The slice of the instruction spans two chunks.
+        [['<?xml version="1.0"', "?>a"]],
+    ])(
+        "should keep the trailing `?` of processing instructions in %j (#2562)",
+        (chunks) => {
+            const events: unknown[] = [];
+            const p = new Parser(
+                {
+                    onprocessinginstruction(name, data) {
+                        events.push([name, data, p.startIndex, p.endIndex]);
+                    },
+                    ontext(data) {
+                        events.push([data, p.startIndex, p.endIndex]);
+                    },
                 },
-                ontext(data) {
-                    events.push([data, p.startIndex, p.endIndex]);
-                },
-            },
-            { xmlMode: true },
-        );
+                { xmlMode: true },
+            );
 
-        p.end('<?xml version="1.0"?>a');
+            for (const chunk of chunks) p.write(chunk);
+            p.end();
 
-        expect(events).toEqual([
-            ["?xml", '?xml version="1.0"?', 0, 20],
-            ["a", 21, 21],
-        ]);
-    });
-
-    it("should keep the trailing `?` when the instruction is split across chunks", () => {
-        const onprocessinginstruction = vi.fn();
-
-        const parser = new Parser(
-            {
-                onprocessinginstruction,
-            },
-            { xmlMode: true },
-        );
-
-        // Split the instruction, so the slice has to span two chunks.
-        parser.write('<?xml version="1.0"');
-        parser.end("?>");
-
-        expect(onprocessinginstruction).toHaveBeenCalledWith(
-            "?xml",
-            '?xml version="1.0"?',
-        );
-    });
+            expect(events).toEqual([
+                ["?xml", '?xml version="1.0"?', 0, 20],
+                ["a", 21, 21],
+            ]);
+        },
+    );
 
     it("should not include the closing `?` in processing instruction names", () => {
         const onprocessinginstruction = vi.fn();
 
         new Parser({ onprocessinginstruction }, { xmlMode: true }).end(
-            "<?foo?><?bar baz?>",
+            "<?foo?><?bar baz?><?qux??>",
         );
 
         expect(onprocessinginstruction.mock.calls).toEqual([
             ["?foo", "?foo?"],
             ["?bar", "?bar baz?"],
+            // Only the `?` of `?>` is left out of the name.
+            ["?qux?", "?qux??"],
         ]);
     });
 
