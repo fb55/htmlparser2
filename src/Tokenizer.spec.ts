@@ -258,6 +258,24 @@ describe("Tokenizer", () => {
         },
     );
 
+    it.each(["a<?xml", "a<?xml data", "a<?xml data?"])(
+        "should not emit text for an unfinished XML processing instruction at EOF for %s",
+        (input) => {
+            for (let split = 0; split <= input.length; split++) {
+                expect(
+                    tokenize(
+                        (tokenizer) => {
+                            tokenizer.write(input.slice(0, split));
+                            tokenizer.write(input.slice(split));
+                            tokenizer.end();
+                        },
+                        { xmlMode: true },
+                    ),
+                ).toEqual([["ontext", 0, 1], ["onend"]]);
+            }
+        },
+    );
+
     it("should treat <!DOCTYPEhtml> as a declaration", () => {
         expect(tokenize("<!DOCTYPEhtml>")).toMatchSnapshot();
     });
