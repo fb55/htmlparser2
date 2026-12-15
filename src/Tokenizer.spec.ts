@@ -140,6 +140,32 @@ describe("Tokenizer", () => {
         });
     });
 
+    describe("should only end special tags on a literal `</`", () => {
+        it.each([
+            ["script", "<script>a<\u{F}script>b</script>"],
+            ["title", "<title>a\u{1C}/title>b</title>"],
+            ["textarea", "<textarea>a\u{1C}\u{F}textarea>b</textarea>"],
+        ])("for %s tag", (name, html) => {
+            const closeTags = tokenize(html).filter(
+                ([event]) => event === "onclosetag",
+            );
+            expect(closeTags).toEqual([
+                ["onclosetag", html.length - name.length - 1, html.length - 1],
+            ]);
+        });
+    });
+
+    it("should not end a raw-text tag on U+001C written as its own chunk", () => {
+        const html = "<style>a\u{1C}/style>b</style>";
+        const log = tokenize((tokenizer) => {
+            for (const char of html) tokenizer.write(char);
+            tokenizer.end();
+        });
+        expect(log.filter(([event]) => event === "onclosetag")).toEqual([
+            ["onclosetag", 19, 24],
+        ]);
+    });
+
     describe("should correctly mark attributes", () => {
         it("for no value attribute", () => {
             expect(tokenize("<div aaaaaaa >")).toMatchSnapshot();
