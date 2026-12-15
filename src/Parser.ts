@@ -13,12 +13,21 @@ const formTags = new Set([
 ]);
 const pTag = new Set(["p"]);
 const headingTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
-const tableSectionTags = new Set(["thead", "tbody", "tfoot", "tr", "td", "th"]);
+const tableSectionTags = new Set([
+    "colgroup",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "td",
+    "th",
+]);
 const ddtTags = new Set(["dd", "dt", "p"]);
 const rtpTags = new Set(["rt", "rp"]);
 
 const openImpliesClose = new Map<string, Set<string>>([
-    ["tr", new Set(["tr", "th", "td"])],
+    ["colgroup", new Set(["colgroup"])],
+    ["tr", new Set(["colgroup", "tr", "th", "td"])],
     ["th", new Set(["th", "td"])],
     ["td", new Set(["thead", "th", "td"])],
     ["body", new Set(["head", "link", "script"])],

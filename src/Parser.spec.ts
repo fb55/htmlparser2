@@ -230,6 +230,24 @@ describe("API", () => {
         p.write("<__proto__>");
     });
 
+    it.each(["colgroup", "tbody", "tr"])(
+        "should implicitly close <colgroup> when <%s> opens",
+        (name) => {
+            expect(
+                tagEvents(`<table><colgroup><col><${name}></table>`),
+            ).toEqual([
+                "<table>",
+                "<colgroup>",
+                "<col>",
+                "</col>",
+                "</colgroup>",
+                `<${name}>`,
+                `</${name}>`,
+                "</table>",
+            ]);
+        },
+    );
+
     it("should implicitly close table sections when another section opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
