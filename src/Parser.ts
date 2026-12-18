@@ -413,7 +413,12 @@ export class Parser implements Callbacks {
         if (impliesClose) {
             while (
                 this.stack.length > 0 &&
-                impliesClose.has(this.stack[this.stack.length - 1])
+                impliesClose.has(this.stack[this.stack.length - 1]) &&
+                // The HTML table rule doesn't apply to an SVG or MathML `colgroup`.
+                !(
+                    this.stack[this.stack.length - 1] === "colgroup" &&
+                    this.isInForeignContext()
+                )
             ) {
                 this.popElement(true);
             }

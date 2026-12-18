@@ -248,6 +248,24 @@ describe("API", () => {
         },
     );
 
+    it.each(["svg", "math"])(
+        "should keep a nested <colgroup> nested inside <%s>",
+        (root) => {
+            expect(
+                tagEvents(
+                    `<${root}><colgroup><colgroup></colgroup></colgroup>`,
+                ),
+            ).toEqual([
+                `<${root}>`,
+                "<colgroup>",
+                "<colgroup>",
+                "</colgroup>",
+                "</colgroup>",
+                `</${root}>`,
+            ]);
+        },
+    );
+
     it("should implicitly close table sections when another section opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
