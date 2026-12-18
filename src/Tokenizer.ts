@@ -519,6 +519,14 @@ export default class Tokenizer {
         } else {
             // If we see a `<`, set the sequence index to 1; useful for eg. `<</script>`.
             this.sequenceIndex = Number(c === CharCodes.Lt);
+            if (
+                this.decodeEntities &&
+                c === CharCodes.Amp &&
+                (this.currentSequence === Sequences.TitleEnd ||
+                    this.currentSequence === Sequences.TextareaEnd)
+            ) {
+                this.startEntity();
+            }
         }
     }
 
