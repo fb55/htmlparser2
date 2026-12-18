@@ -501,7 +501,14 @@ export default class Tokenizer {
             this.sequenceIndex = 0;
         }
 
-        if ((c | 0x20) === this.currentSequence[this.sequenceIndex]) {
+        /*
+         * Only the tag name is matched case-insensitively. `c | 0x20` would
+         * also turn U+001C into `<` and U+000F into `/`.
+         */
+        if (
+            (this.sequenceIndex < 2 ? c : c | 0x20) ===
+            this.currentSequence[this.sequenceIndex]
+        ) {
             this.sequenceIndex += 1;
         } else if (this.sequenceIndex === 0) {
             if (
