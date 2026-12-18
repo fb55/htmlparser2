@@ -312,6 +312,8 @@ export class Parser implements Callbacks {
     private writeIndex = 0;
     /** Indicates whether the parser has finished running / `.end` has been called. */
     private ended = false;
+    /** Counts `reset()` calls, so a callback's reset can be detected. */
+    private resets = 0;
     /** The start index of the last event. */
     startIndex = 0;
     /** The end index of the last event. */
@@ -408,6 +410,7 @@ export class Parser implements Callbacks {
             return;
         }
 
+        const { resets } = this;
         const impliesClose = this.htmlMode && openImpliesClose.get(name);
 
         if (impliesClose) {
@@ -421,6 +424,8 @@ export class Parser implements Callbacks {
                 )
             ) {
                 this.popElement(true);
+                // A callback may have reset the parser.
+                if (this.resets !== resets) return;
             }
         }
         if (!this.isVoidElement(name)) {
@@ -448,7 +453,7 @@ export class Parser implements Callbacks {
             }
         }
         this.cbs.onopentagname?.(name);
-        if (this.cbs.onopentag) this.attribs = {};
+        if (this.cbs.onopentag && this.resets === resets) this.attribs = {};
     }
 
     private endOpenTag(isImplied: boolean) {
@@ -846,6 +851,7 @@ export class Parser implements Callbacks {
      * Resets the parser to a blank state, ready to parse a new HTML document
      */
     reset(): void {
+        this.resets++;
         this.cbs.onreset?.();
         this.tokenizer.reset();
         this.tagname = "";
