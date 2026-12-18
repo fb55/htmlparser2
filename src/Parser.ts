@@ -23,7 +23,8 @@ const tableSectionTags = new Set([
     "th",
 ]);
 const ddtTags = new Set(["dd", "dt", "p"]);
-const rtpTags = new Set(["rt", "rp"]);
+const rtpTags = new Set(["rb", "rt", "rp"]);
+const rubyTags = new Set(["rb", "rt", "rp", "rtc"]);
 
 const openImpliesClose = new Map<string, Set<string>>([
     ["colgroup", new Set(["colgroup"])],
@@ -83,6 +84,8 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["xmp", pTag],
     ["rt", rtpTags],
     ["rp", rtpTags],
+    ["rb", rubyTags],
+    ["rtc", rubyTags],
     ["thead", tableSectionTags],
     ["tbody", tableSectionTags],
     ["tfoot", tableSectionTags],

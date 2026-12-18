@@ -335,6 +335,38 @@ describe("API", () => {
         ]);
     });
 
+    it("should implicitly close ruby annotation elements", () => {
+        expect(tagEvents("<ruby><rb>a<rt>b<rb>c<rtc>d<rb>e</ruby>")).toEqual([
+            "<ruby>",
+            "<rb>",
+            "</rb>",
+            "<rt>",
+            "</rt>",
+            "<rb>",
+            "</rb>",
+            "<rtc>",
+            "</rtc>",
+            "<rb>",
+            "</rb>",
+            "</ruby>",
+        ]);
+    });
+
+    it("should keep <rt> and <rp> inside an open <rtc>", () => {
+        expect(tagEvents("<ruby>a<rtc><rt>b<rp>c<rt>d</ruby>")).toEqual([
+            "<ruby>",
+            "<rtc>",
+            "<rt>",
+            "</rt>",
+            "<rp>",
+            "</rp>",
+            "<rt>",
+            "</rt>",
+            "</rtc>",
+            "</ruby>",
+        ]);
+    });
+
     it("should implicitly close <tbody> when <thead> opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
