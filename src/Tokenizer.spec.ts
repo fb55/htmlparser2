@@ -258,6 +258,45 @@ describe("Tokenizer", () => {
         },
     );
 
+    it.each([
+        ["</a x='>'>b", "b"],
+        ['</a x=">">b', "b"],
+        ["</a x = '>'>b", "b"],
+        ["<script>a</script x='>'>b", "a", "b"],
+        ["</a x='>' y=\">\">b", "b"],
+        // `>` ends the tag in an unquoted value and in names.
+        ["</a x=y'>b'", "b'"],
+        ["</a x'>b'", "b'"],
+        // A leading `=` or one after `/` starts a name, not a value.
+        ["</a ='>b'", "b'"],
+        ["</a x/='>b'", "b'"],
+    ])("should skip quoted attributes of closing tag %j", (html, ...text) => {
+        const log = tokenize(html);
+        const texts = log
+            .filter(([event]) => event === "ontext")
+            .map(([, start, end]) =>
+                html.slice(start as number, end as number),
+            );
+        expect(texts).toEqual(text);
+    });
+
+    it("should skip quoted attributes of closing tags in xmlMode and across chunks", () => {
+        const html = "<r></r x='>'>b";
+        for (const options of [{}, { xmlMode: true }]) {
+            const log = tokenize((tokenizer) => {
+                for (const char of html) tokenizer.write(char);
+                tokenizer.end();
+            }, options);
+            const text = log
+                .filter(([event]) => event === "ontext")
+                .map(([, start, end]) =>
+                    html.slice(start as number, end as number),
+                )
+                .join("");
+            expect(text).toBe("b");
+        }
+    });
+
     it("should treat <!DOCTYPEhtml> as a declaration", () => {
         expect(tokenize("<!DOCTYPEhtml>")).toMatchSnapshot();
     });
