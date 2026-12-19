@@ -503,30 +503,23 @@ export default class Tokenizer {
 
         if ((c | 0x20) === this.currentSequence[this.sequenceIndex]) {
             this.sequenceIndex += 1;
+        } else if (
+            this.currentSequence === Sequences.TitleEnd ||
+            this.currentSequence === Sequences.TextareaEnd
+        ) {
+            // RCDATA tags have to parse entities while still looking for their end tag.
+            this.sequenceIndex = Number(c === CharCodes.Lt);
+            if (this.decodeEntities && c === CharCodes.Amp) {
+                this.startEntity();
+            }
         } else if (this.sequenceIndex === 0) {
-            if (
-                this.currentSequence === Sequences.TitleEnd ||
-                this.currentSequence === Sequences.TextareaEnd
-            ) {
-                // RCDATA tags have to parse entities while still looking for their end tag.
-                if (this.decodeEntities && c === CharCodes.Amp) {
-                    this.startEntity();
-                }
-            } else if (this.fastForwardTo(CharCodes.Lt)) {
+            if (this.fastForwardTo(CharCodes.Lt)) {
                 // Outside of RCDATA tags, we can fast-forward.
                 this.sequenceIndex = 1;
             }
         } else {
             // If we see a `<`, set the sequence index to 1; useful for eg. `<</script>`.
             this.sequenceIndex = Number(c === CharCodes.Lt);
-            if (
-                this.decodeEntities &&
-                c === CharCodes.Amp &&
-                (this.currentSequence === Sequences.TitleEnd ||
-                    this.currentSequence === Sequences.TextareaEnd)
-            ) {
-                this.startEntity();
-            }
         }
     }
 
