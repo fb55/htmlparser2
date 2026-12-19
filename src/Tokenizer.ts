@@ -1142,8 +1142,9 @@ export default class Tokenizer {
             case State.AfterClosingTagName:
             case State.InProcessingInstruction: {
                 /*
-                 * If we are currently in an opening or closing tag, us not calling the
-                 * respective callback signals that the tag should be ignored.
+                 * If we are currently in an opening or closing tag or a processing
+                 * instruction, us not calling the respective callback signals that it
+                 * should be ignored.
                  */
                 break;
             }
