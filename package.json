@@ -73,7 +73,7 @@
     "devDependencies": {
         "@biomejs/biome": "^2.6.11",
         "@feedic/eslint-config": "^0.5.0",
-        "@types/node": "^26.6.11",
+        "@types/node": "^26.6.12",
         "eslint": "^10.17.0",
         "eslint-config-biome": "^2.6.12",
         "typescript": "^6.0.3",
