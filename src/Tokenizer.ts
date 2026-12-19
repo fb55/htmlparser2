@@ -1139,7 +1139,8 @@ export default class Tokenizer {
             case State.InAttributeValueNq:
             case State.InSelfClosingTag:
             case State.InClosingTagName:
-            case State.AfterClosingTagName: {
+            case State.AfterClosingTagName:
+            case State.InProcessingInstruction: {
                 /*
                  * If we are currently in an opening or closing tag, us not calling the
                  * respective callback signals that the tag should be ignored.
