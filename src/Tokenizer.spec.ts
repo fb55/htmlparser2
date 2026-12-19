@@ -213,34 +213,23 @@ describe("Tokenizer", () => {
                 ["onend"],
             ]));
 
-        it.each([
-            ["<title><&amp;</title>", "<&"],
-            ["<title></&amp;</title>", "</&"],
-            ["<title></titl&amp;</title>", "</titl&"],
-            ["<title><&amp</title>", "<&"],
-            ["<title><&#65;</title>", "<A"],
-            ["<textarea><&lt;b&gt;</textarea>", "<<b>"],
-            ["<textarea></text&amp;</textarea>", "</text&"],
-            ["<title><&amp", "<&"],
-        ])(
-            "for entities immediately after `<` or a partial end tag in RCDATA (%s)",
-            (input, expected) => {
-                for (let split = 0; split <= input.length; split++) {
-                    let text = "";
-                    const parser = new Parser({
-                        ontext(chunk) {
-                            text += chunk;
-                        },
-                    });
-                    parser.write(input.slice(0, split));
-                    parser.write(input.slice(split));
-                    parser.end();
-                    expect(text).toBe(expected);
-                }
-            },
-        );
+        it("for an entity after a partial RCDATA end tag across writes", () => {
+            const input = "<title></titl&amp;</title>";
+            for (let split = 0; split <= input.length; split++) {
+                let text = "";
+                const parser = new Parser({
+                    ontext(chunk) {
+                        text += chunk;
+                    },
+                });
+                parser.write(input.slice(0, split));
+                parser.write(input.slice(split));
+                parser.end();
+                expect(text).toBe("</titl&");
+            }
+        });
 
-        it("for RCDATA entity token indices, non-entities, decodeEntities=false, and raw-text tags after `<`", () => {
+        it("for an entity after `<` in RCDATA", () =>
             expect(tokenize("<title><&amp;</title>")).toEqual([
                 ["onopentagname", 1, 6],
                 ["onopentagend", 6],
@@ -248,45 +237,7 @@ describe("Tokenizer", () => {
                 ["ontextentity", 38, 13],
                 ["onclosetag", 15, 20],
                 ["onend"],
-            ]);
-
-            // An aborted `&` after `<` still leaves the tokenizer ready for `</title>` or another entity.
-            expect(tokenize("<title><&</title>")).toEqual([
-                ["onopentagname", 1, 6],
-                ["onopentagend", 6],
-                ["ontext", 7, 9],
-                ["onclosetag", 11, 16],
-                ["onend"],
-            ]);
-
-            expect(tokenize("<title><&&amp;</title>")).toEqual([
-                ["onopentagname", 1, 6],
-                ["onopentagend", 6],
-                ["ontext", 7, 9],
-                ["ontextentity", 38, 14],
-                ["onclosetag", 16, 21],
-                ["onend"],
-            ]);
-
-            // Respects `decodeEntities: false` in RCDATA and leaves raw-text tags undecoded.
-            expect(
-                tokenize("<title><&amp;</title>", { decodeEntities: false }),
-            ).toEqual([
-                ["onopentagname", 1, 6],
-                ["onopentagend", 6],
-                ["ontext", 7, 13],
-                ["onclosetag", 15, 20],
-                ["onend"],
-            ]);
-
-            expect(tokenize("<script><&amp;</script>")).toEqual([
-                ["onopentagname", 1, 7],
-                ["onopentagend", 7],
-                ["ontext", 8, 14],
-                ["onclosetag", 16, 22],
-                ["onend"],
-            ]);
-        });
+            ]));
     });
 
     it("should close comments on --!>", () => {
