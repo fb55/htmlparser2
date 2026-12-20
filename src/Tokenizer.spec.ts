@@ -214,7 +214,7 @@ describe("Tokenizer", () => {
             ]));
 
         it("for an entity after a partial RCDATA end tag across writes", () => {
-            const input = "<title></titl&amp;</title>";
+            const input = "<title></titl&amp;<</title>";
             for (let split = 0; split <= input.length; split++) {
                 let text = "";
                 const parser = new Parser({
@@ -225,7 +225,7 @@ describe("Tokenizer", () => {
                 parser.write(input.slice(0, split));
                 parser.write(input.slice(split));
                 parser.end();
-                expect(text).toBe("</titl&");
+                expect(text).toBe("</titl&<");
             }
         });
 
