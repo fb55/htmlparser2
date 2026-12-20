@@ -95,9 +95,9 @@ All callbacks are optional. The handler object you pass to `Parser` may implemen
 | `onclosetag(name, isImplied)`         | Closing tag. `isImplied` is `true` when the tag was closed implicitly (HTML mode only).                                                           |
 | `ontext(data)`                        | Text content. May fire multiple times for a single text node.                                                                                     |
 | `oncomment(data)`                     | Comment (content between `<!--` and `-->`).                                                                                                       |
-| `oncdatastart()`                      | Opening of a CDATA section (`<![CDATA[`) (only when CDATA sections are recognized, see `recognizeCDATA`).                                         |
-| `oncdataend()`                        | End of a CDATA section (`]]>`) (only when CDATA sections are recognized, see `recognizeCDATA`).                                                   |
-| `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`) (XML mode only).                                                                                      |
+| `oncdatastart()`                      | Opening of a CDATA section (`<![CDATA[`) (only with `recognizeCDATA` or `xmlMode`; otherwise CDATA in SVG/MathML is text only, via `ontext`).     |
+| `oncdataend()`                        | End of a CDATA section (`]]>`) (same conditions as `oncdatastart`).                                                                               |
+| `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`; XML mode only). `<!DOCTYPE ...>` is reported here too, in both modes, with a `!`-prefixed name.       |
 | `oncommentend()`                      | Fires after a comment has ended.                                                                                                                  |
 | `onparserinit(parser)`                | Fires when the parser is initialized or reset.                                                                                                    |
 | `onreset()`                           | Fires when `parser.reset()` is called.                                                                                                            |
