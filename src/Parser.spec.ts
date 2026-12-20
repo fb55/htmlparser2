@@ -217,6 +217,37 @@ describe("API", () => {
         ]);
     });
 
+    it("should emit a close tag when onattribute ends the parser", () => {
+        /*
+         * Like onopentagname, an attribute callback runs while the start
+         * tag token is still being read, but the tokenizer completes the
+         * token and emits onopentag after the callback returns. Ending
+         * the parser from onattribute must therefore still close the
+         * tag, unlike a start tag left unfinished at EOF. The onopentag
+         * after `end` predates this change.
+         */
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser({
+            ...handler,
+            onattribute(name, value) {
+                events.push(`attribute ${name}=${value}`);
+                parser.end();
+            },
+        });
+        parser.write("<div><span id=x>");
+        expect(events).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname span",
+            "attribute id=x",
+            "closetag span true",
+            "closetag div true",
+            "end",
+            'opentag span {"id":"x"}',
+        ]);
+    });
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {

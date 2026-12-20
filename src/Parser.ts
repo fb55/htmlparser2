@@ -294,11 +294,13 @@ export class Parser implements Callbacks {
      */
     private pendingTagPushed = false;
     /**
-     * Whether the `onopentagname` callback is currently running. Ending
-     * the parser from it must still close the tag, unlike a start tag
-     * left unfinished at EOF.
+     * Whether a callback for the pending start tag (`onopentagname` or
+     * `onattribute`) is currently running. The tokenizer completes the
+     * token and emits `onopentag` after such a callback returns, so
+     * ending the parser from one must still close the tag, unlike a
+     * start tag left unfinished at EOF.
      */
-    private inOpenTagName = false;
+    private inStartTagCallback = false;
     private attribname = "";
     private attribvalue = "";
     private attribs: null | { [key: string]: string } = null;
@@ -466,11 +468,12 @@ export class Parser implements Callbacks {
                 }
             }
         }
-        this.inOpenTagName = true;
+        const wasInStartTagCallback = this.inStartTagCallback;
+        this.inStartTagCallback = true;
         try {
             this.cbs.onopentagname?.(name);
         } finally {
-            this.inOpenTagName = false;
+            this.inStartTagCallback = wasInStartTagCallback;
         }
         if (this.cbs.onopentag && this.resets === resets) this.attribs = {};
     }
@@ -762,17 +765,23 @@ export class Parser implements Callbacks {
     onattribend(quote: QuoteType, endIndex: number): void {
         this.endIndex = endIndex;
 
-        this.cbs.onattribute?.(
-            this.attribname,
-            this.attribvalue,
-            quote === QuoteType.Double
-                ? '"'
-                : quote === QuoteType.Single
-                  ? "'"
-                  : quote === QuoteType.NoValue
-                    ? undefined
-                    : null,
-        );
+        const wasInStartTagCallback = this.inStartTagCallback;
+        this.inStartTagCallback = true;
+        try {
+            this.cbs.onattribute?.(
+                this.attribname,
+                this.attribvalue,
+                quote === QuoteType.Double
+                    ? '"'
+                    : quote === QuoteType.Single
+                      ? "'"
+                      : quote === QuoteType.NoValue
+                        ? undefined
+                        : null,
+            );
+        } finally {
+            this.inStartTagCallback = wasInStartTagCallback;
+        }
 
         if (this.attribs && !Object.hasOwn(this.attribs, this.attribname)) {
             if (this.attribname === "__proto__") {
@@ -895,13 +904,14 @@ export class Parser implements Callbacks {
              * the HTML spec. Only a pending tag that was actually pushed
              * can be that entry: while implied closes fire it is not on
              * the stack yet, so a same-named ancestor is still closed.
-             * Ending the parser from `onopentagname` also still closes
-             * the tag. Void elements are never pushed, so a pending void
+             * Ending the parser from a start-tag callback
+             * (`onopentagname`/`onattribute`) also still closes the
+             * tag. Void elements are never pushed, so a pending void
              * tag must not suppress its parent's close.
              */
             const shouldDropPending =
                 this.pendingTagPushed &&
-                !this.inOpenTagName &&
+                !this.inStartTagCallback &&
                 this.stack[this.stack.length - 1] === this.tagname;
             if (shouldDropPending) this.pendingTagPushed = false;
             this.popElement(true, !shouldDropPending);
@@ -918,7 +928,7 @@ export class Parser implements Callbacks {
         this.tokenizer.reset();
         this.tagname = "";
         this.pendingTagPushed = false;
-        this.inOpenTagName = false;
+        this.inStartTagCallback = false;
         this.attribname = "";
         this.attribvalue = "";
         this.attribs = null;
