@@ -87,22 +87,22 @@ That's it?!
 
 All callbacks are optional. The handler object you pass to `Parser` may implement any subset of these:
 
-| Event                                 | Description                                                                                                                                       |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onopentag(name, attribs, isImplied)` | Opening tag. `attribs` is an object mapping attribute names to values. `isImplied` is `true` when the tag was opened implicitly (HTML mode only). |
-| `onopentagname(name)`                 | Emitted for the tag name as soon as it is available (before attributes are parsed).                                                               |
-| `onattribute(name, value, quote)`     | Attribute. `quote` is `"` / `'` / `null` (unquoted) / `undefined` (no value, e.g. `disabled`).                                                    |
-| `onclosetag(name, isImplied)`         | Closing tag. `isImplied` is `true` when the tag was closed implicitly (HTML mode only).                                                           |
-| `ontext(data)`                        | Text content. May fire multiple times for a single text node.                                                                                     |
-| `oncomment(data)`                     | Comment (content between `<!--` and `-->`).                                                                                                       |
-| `oncdatastart()`                      | Opening of a CDATA section (`<![CDATA[`) (only with `recognizeCDATA` or `xmlMode`; otherwise CDATA in SVG/MathML is text only, via `ontext`).     |
-| `oncdataend()`                        | End of a CDATA section (`]]>`) (same conditions as `oncdatastart`).                                                                               |
-| `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`; XML mode only). `<!DOCTYPE ...>` is reported here too, in both modes, with a `!`-prefixed name.       |
-| `oncommentend()`                      | Fires after a comment has ended.                                                                                                                  |
-| `onparserinit(parser)`                | Fires when the parser is initialized or reset.                                                                                                    |
-| `onreset()`                           | Fires when `parser.reset()` is called.                                                                                                            |
-| `onend()`                             | Fires when parsing is complete.                                                                                                                   |
-| `onerror(error)`                      | Fires on error.                                                                                                                                   |
+| Event                                 | Description                                                                                                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------                     |
+| `onopentag(name, attribs, isImplied)` | Opening tag. `attribs` is an object mapping attribute names to values. `isImplied` is `true` when the tag was opened implicitly (HTML mode only).                     |
+| `onopentagname(name)`                 | Emitted for the tag name as soon as it is available (before attributes are parsed).                                                                                   |
+| `onattribute(name, value, quote)`     | Attribute. `quote` is `"` / `'` / `null` (unquoted) / `undefined` (no value, e.g. `disabled`).                                                                        |
+| `onclosetag(name, isImplied)`         | Closing tag. `isImplied` is `true` when the tag was closed implicitly (HTML mode only).                                                                               |
+| `ontext(data)`                        | Text content. May fire multiple times for a single text node.                                                                                                         |
+| `oncomment(data)`                     | Comment (content between `<!--` and `-->`).                                                                                                                           |
+| `oncdatastart()`                      | Opening of a CDATA section (`<![CDATA[`) (only with `recognizeCDATA` or `xmlMode`; otherwise `oncomment` in HTML, `ontext` in SVG/MathML or raw-text/RCDATA elements) |
+| `oncdataend()`                        | End of a CDATA section (`]]>`) (same conditions as `oncdatastart`).                                                                                                   |
+| `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`; XML mode only). `<!DOCTYPE ...>` is reported here too, in both modes, with a `!`-prefixed name.                           |
+| `oncommentend()`                      | Fires after a comment has ended.                                                                                                                                      |
+| `onparserinit(parser)`                | Fires when the parser is initialized or reset.                                                                                                                        |
+| `onreset()`                           | Fires when `parser.reset()` is called.                                                                                                                                |
+| `onend()`                             | Fires when parsing is complete.                                                                                                                                       |
+| `onerror(error)`                      | Fires on error.                                                                                                                                                       |
 
 ### Parser options
 
