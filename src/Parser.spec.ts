@@ -111,6 +111,33 @@ describe("API", () => {
         ]);
     });
 
+    it("should emit a close tag when onopentag ends the parser", () => {
+        /*
+         * The tag token is complete once onopentag fires, so ending the
+         * parser from the callback must still close it (and its ancestors)
+         * before onend.
+         */
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser({
+            ...handler,
+            onopentag(name, attribs, isImplied) {
+                handler.onopentag?.(name, attribs, isImplied);
+                if (name === "span") parser.end();
+            },
+        });
+        parser.write("<div><span>");
+        expect(events).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname span",
+            "opentag span {}",
+            "closetag span true",
+            "closetag div true",
+            "end",
+        ]);
+    });
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {

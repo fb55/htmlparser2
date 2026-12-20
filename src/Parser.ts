@@ -459,15 +459,26 @@ export class Parser implements Callbacks {
     private endOpenTag(isImplied: boolean) {
         this.startIndex = this.openTagStart;
 
+        /*
+         * The tag token is complete at this point. Clear `tagname` before
+         * invoking callbacks so that a callback ending the parser does not
+         * make `onend` mistake this tag for one left unfinished at EOF.
+         */
+        const name = this.tagname;
+        this.tagname = "";
+        const { resets } = this;
+
         if (this.attribs) {
-            this.cbs.onopentag?.(this.tagname, this.attribs, isImplied);
+            this.cbs.onopentag?.(name, this.attribs, isImplied);
             this.attribs = null;
         }
-        if (this.cbs.onclosetag && this.isVoidElement(this.tagname)) {
-            this.cbs.onclosetag(this.tagname, true);
+        if (
+            this.resets === resets &&
+            this.cbs.onclosetag &&
+            this.isVoidElement(name)
+        ) {
+            this.cbs.onclosetag(name, true);
         }
-
-        this.tagname = "";
     }
 
     /**
