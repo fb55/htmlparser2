@@ -75,6 +75,42 @@ describe("API", () => {
         expect(Object.getPrototypeOf(attributes)).toBe(Object.prototype);
     });
 
+    it("should not emit a close tag for a start tag left unfinished at EOF", () => {
+        for (const html of [
+            '<p title="abc',
+            "<p title='abc",
+            "<p title=abc",
+            "<p title",
+            "<p ",
+        ]) {
+            const events: string[] = [];
+            new Parser(recordEvents(events)).end(html);
+            expect(events).toStrictEqual(["opentagname p", "end"]);
+        }
+
+        // Ancestors of the unfinished tag are still closed.
+        const events: string[] = [];
+        new Parser(recordEvents(events)).end('<div><span title="x');
+        expect(events).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname span",
+            "closetag div true",
+            "end",
+        ]);
+
+        // A pending void element must not suppress its parent's close.
+        const voidEvents: string[] = [];
+        new Parser(recordEvents(voidEvents)).end('<div><br title="x');
+        expect(voidEvents).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname br",
+            "closetag div true",
+            "end",
+        ]);
+    });
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {

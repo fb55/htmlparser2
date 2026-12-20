@@ -841,6 +841,22 @@ export class Parser implements Callbacks {
             for (let index = this.stack.length - 1; index >= 0; index--) {
                 // A callback may have reset the parser.
                 if (index >= this.stack.length) break;
+                /*
+                 * A start tag that never finished (EOF inside the tag, e.g.
+                 * in a quoted attribute value) is already on the stack, but
+                 * its `onopentag` never fired. Don't emit a close event for
+                 * it; the unfinished tag is dropped, as at EOF in a tag in
+                 * the HTML spec. Void elements are never pushed, so a
+                 * pending void tag must not suppress its parent's close.
+                 */
+                if (
+                    index === this.stack.length - 1 &&
+                    this.tagname !== "" &&
+                    this.stack[index] === this.tagname &&
+                    !this.isVoidElement(this.tagname)
+                ) {
+                    continue;
+                }
                 this.cbs.onclosetag(this.stack[index], true);
             }
         }
