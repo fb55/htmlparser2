@@ -138,6 +138,85 @@ describe("API", () => {
         ]);
     });
 
+    it("should close a self-closing tag only once when onopentag ends the parser", () => {
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser(
+            {
+                ...handler,
+                onopentag(name, attribs, isImplied) {
+                    handler.onopentag?.(name, attribs, isImplied);
+                    parser.end();
+                },
+            },
+            { xmlMode: true },
+        );
+        parser.write("<item/>");
+        expect(events).toStrictEqual([
+            "opentagname item",
+            "opentag item {}",
+            "closetag item true",
+            "end",
+        ]);
+    });
+
+    it("should not suppress an ancestor's close when an implied close ends the parser", () => {
+        /*
+         * The incoming tag has not been pushed yet while implied closes
+         * fire, so a same-named ancestor is not the pending tag and must
+         * still be closed by onend. The incoming tag's own events after
+         * `end` predate this change.
+         */
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser({
+            ...handler,
+            onclosetag(name, isImplied) {
+                handler.onclosetag?.(name, isImplied);
+                if (name === "p") parser.end();
+            },
+        });
+        parser.write("<div><p><div>");
+        expect(events).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname p",
+            "opentag p {}",
+            "closetag p true",
+            "closetag div true",
+            "end",
+            "opentagname div",
+            "opentag div {}",
+        ]);
+    });
+
+    it("should emit a close tag when onopentagname ends the parser", () => {
+        /*
+         * The pending-tag suppression is for a start tag left unfinished
+         * at EOF, not for one whose onopentagname callback ends the
+         * parser. The onopentag after `end` predates this change.
+         */
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser({
+            ...handler,
+            onopentagname(name) {
+                handler.onopentagname?.(name);
+                if (name === "span") parser.end();
+            },
+        });
+        parser.write("<div><span>");
+        expect(events).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname span",
+            "closetag span true",
+            "closetag div true",
+            "end",
+            "opentag span {}",
+        ]);
+    });
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {

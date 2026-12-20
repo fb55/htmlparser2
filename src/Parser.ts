@@ -287,6 +287,18 @@ export class Parser implements Callbacks {
     private openTagStart = 0;
 
     private tagname = "";
+    /**
+     * Whether the pending start tag (`tagname`) has been pushed onto
+     * `stack`. It is not pushed yet while implied closes fire, so a
+     * same-named ancestor must not be mistaken for the pending tag.
+     */
+    private pendingTagPushed = false;
+    /**
+     * Whether the `onopentagname` callback is currently running. Ending
+     * the parser from it must still close the tag, unlike a start tag
+     * left unfinished at EOF.
+     */
+    private inOpenTagName = false;
     private attribname = "";
     private attribvalue = "";
     private attribs: null | { [key: string]: string } = null;
@@ -392,6 +404,7 @@ export class Parser implements Callbacks {
     private emitOpenTag(name: string) {
         this.openTagStart = this.startIndex;
         this.tagname = name;
+        this.pendingTagPushed = false;
 
         /*
          * The spec ignores a second <form> when one is already open.
@@ -430,6 +443,7 @@ export class Parser implements Callbacks {
         }
         if (!this.isVoidElement(name)) {
             this.stack.push(name);
+            this.pendingTagPushed = true;
             if (this.openCounts) {
                 this.openCounts.set(name, (this.openCounts.get(name) ?? 0) + 1);
             } else if (this.stack.length > STACK_SCAN_LIMIT) {
@@ -452,7 +466,12 @@ export class Parser implements Callbacks {
                 }
             }
         }
-        this.cbs.onopentagname?.(name);
+        this.inOpenTagName = true;
+        try {
+            this.cbs.onopentagname?.(name);
+        } finally {
+            this.inOpenTagName = false;
+        }
         if (this.cbs.onopentag && this.resets === resets) this.attribs = {};
     }
 
@@ -466,6 +485,7 @@ export class Parser implements Callbacks {
          */
         const name = this.tagname;
         this.tagname = "";
+        this.pendingTagPushed = false;
         const { resets } = this;
 
         if (this.attribs) {
@@ -485,8 +505,10 @@ export class Parser implements Callbacks {
      * Pop the top element off the stack, emit a close event, and maintain
      * the open-name counts and the foreign context stack.
      * @param isImplied Whether this close is implied (not from an explicit end tag).
+     * @param shouldEmitClose Whether to emit the close event. `false` drops an
+     * unfinished start tag at EOF without an event.
      */
-    private popElement(isImplied: boolean): void {
+    private popElement(isImplied: boolean, shouldEmitClose = true): void {
         // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
         const element = this.stack.pop()!;
         if (this.openCounts) {
@@ -504,15 +526,23 @@ export class Parser implements Callbacks {
         ) {
             this.foreignContext.pop();
         }
-        this.cbs.onclosetag?.(element, isImplied);
+        if (shouldEmitClose) this.cbs.onclosetag?.(element, isImplied);
     }
 
     private closeCurrentTag(isOpenImplied: boolean) {
         const name = this.tagname;
+        const { resets } = this;
         this.endOpenTag(isOpenImplied);
 
-        // Self-closing tags will be on the top of the stack
-        if (this.stack[this.stack.length - 1] === name) {
+        /*
+         * Self-closing tags will be on the top of the stack, unless a
+         * callback ended the parser and `onend` already closed (and
+         * popped) it, or reset the parser.
+         */
+        if (
+            this.resets === resets &&
+            this.stack[this.stack.length - 1] === name
+        ) {
             this.popElement(!isOpenImplied);
         }
     }
@@ -846,30 +876,35 @@ export class Parser implements Callbacks {
 
     /** @internal */
     onend(): void {
-        if (this.cbs.onclosetag) {
-            // Set the end index for all remaining tags
-            this.endIndex = this.startIndex;
-            for (let index = this.stack.length - 1; index >= 0; index--) {
-                // A callback may have reset the parser.
-                if (index >= this.stack.length) break;
-                /*
-                 * A start tag that never finished (EOF inside the tag, e.g.
-                 * in a quoted attribute value) is already on the stack, but
-                 * its `onopentag` never fired. Don't emit a close event for
-                 * it; the unfinished tag is dropped, as at EOF in a tag in
-                 * the HTML spec. Void elements are never pushed, so a
-                 * pending void tag must not suppress its parent's close.
-                 */
-                if (
-                    index === this.stack.length - 1 &&
-                    this.tagname !== "" &&
-                    this.stack[index] === this.tagname &&
-                    !this.isVoidElement(this.tagname)
-                ) {
-                    continue;
-                }
-                this.cbs.onclosetag(this.stack[index], true);
-            }
+        // Set the end index for all remaining tags
+        this.endIndex = this.startIndex;
+        const { resets } = this;
+        /*
+         * Close (and pop) every remaining element, so that a callback
+         * that ended the parser re-entrantly does not close an element
+         * a second time when it returns.
+         */
+        while (this.stack.length > 0) {
+            // A callback may have reset the parser.
+            if (this.resets !== resets) break;
+            /*
+             * A start tag that never finished (EOF inside the tag, e.g.
+             * in a quoted attribute value) is already on the stack, but
+             * its `onopentag` never fired. Don't emit a close event for
+             * it; the unfinished tag is dropped, as at EOF in a tag in
+             * the HTML spec. Only a pending tag that was actually pushed
+             * can be that entry: while implied closes fire it is not on
+             * the stack yet, so a same-named ancestor is still closed.
+             * Ending the parser from `onopentagname` also still closes
+             * the tag. Void elements are never pushed, so a pending void
+             * tag must not suppress its parent's close.
+             */
+            const shouldDropPending =
+                this.pendingTagPushed &&
+                !this.inOpenTagName &&
+                this.stack[this.stack.length - 1] === this.tagname;
+            if (shouldDropPending) this.pendingTagPushed = false;
+            this.popElement(true, !shouldDropPending);
         }
         this.cbs.onend?.();
     }
@@ -882,6 +917,8 @@ export class Parser implements Callbacks {
         this.cbs.onreset?.();
         this.tokenizer.reset();
         this.tagname = "";
+        this.pendingTagPushed = false;
+        this.inOpenTagName = false;
         this.attribname = "";
         this.attribvalue = "";
         this.attribs = null;
