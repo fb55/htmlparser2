@@ -194,7 +194,8 @@ describe("API", () => {
         /*
          * The pending-tag suppression is for a start tag left unfinished
          * at EOF, not for one whose onopentagname callback ends the
-         * parser. The onopentag after `end` predates this change.
+         * parser. The end is deferred until the token completes, so the
+         * close events follow onopentag instead of preceding it.
          */
         const events: string[] = [];
         const handler = recordEvents(events);
@@ -210,10 +211,10 @@ describe("API", () => {
             "opentagname div",
             "opentag div {}",
             "opentagname span",
+            "opentag span {}",
             "closetag span true",
             "closetag div true",
             "end",
-            "opentag span {}",
         ]);
     });
 
@@ -223,8 +224,9 @@ describe("API", () => {
          * tag token is still being read, but the tokenizer completes the
          * token and emits onopentag after the callback returns. Ending
          * the parser from onattribute must therefore still close the
-         * tag, unlike a start tag left unfinished at EOF. The onopentag
-         * after `end` predates this change.
+         * tag, unlike a start tag left unfinished at EOF. The end is
+         * deferred until the token completes, so the close events follow
+         * onopentag instead of preceding it.
          */
         const events: string[] = [];
         const handler = recordEvents(events);
@@ -241,11 +243,90 @@ describe("API", () => {
             "opentag div {}",
             "opentagname span",
             "attribute id=x",
+            'opentag span {"id":"x"}',
             "closetag span true",
             "closetag div true",
             "end",
-            'opentag span {"id":"x"}',
         ]);
+    });
+
+    it("should not close an unfinished tag when a start-tag callback ends the parser", () => {
+        /*
+         * Ending the parser from onattribute/onopentagname does not by
+         * itself complete the start tag: without the closing `>` the
+         * token never finishes, no onopentag fires, and the pending tag
+         * is dropped like one left unfinished at EOF. Ancestors are
+         * still closed.
+         */
+        const attributeEvents: string[] = [];
+        const attributeHandler = recordEvents(attributeEvents);
+        const attributeParser = new Parser({
+            ...attributeHandler,
+            onattribute(name, value) {
+                attributeEvents.push(`attribute ${name}=${value}`);
+                attributeParser.end();
+            },
+        });
+        attributeParser.write('<div><span id="x"');
+        expect(attributeEvents).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname span",
+            "attribute id=x",
+            "closetag div true",
+            "end",
+        ]);
+
+        const nameEvents: string[] = [];
+        const nameHandler = recordEvents(nameEvents);
+        const nameParser = new Parser({
+            ...nameHandler,
+            onopentagname(name) {
+                nameHandler.onopentagname?.(name);
+                if (name === "span") nameParser.end();
+            },
+        });
+        nameParser.write("<div><span ");
+        expect(nameEvents).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname span",
+            "closetag div true",
+            "end",
+        ]);
+    });
+
+    it("should defer the end until resume when a start-tag callback pauses", () => {
+        /*
+         * Pausing after end() holds the deferred end until resume. The
+         * finished tokenizer does not parse the rest of the buffer on
+         * resume, so the pending tag never completes and is dropped
+         * whether or not a `>` was still buffered.
+         */
+        for (const html of ['<div><span id="x">', '<div><span id="x"']) {
+            const expected = [
+                "opentagname div",
+                "opentag div {}",
+                "opentagname span",
+                "attribute id=x",
+                "closetag div true",
+                "end",
+            ];
+            const events: string[] = [];
+            const handler = recordEvents(events);
+            const parser = new Parser({
+                ...handler,
+                onattribute(name, value) {
+                    events.push(`attribute ${name}=${value}`);
+                    parser.end();
+                    parser.pause();
+                },
+            });
+            parser.write(html);
+            expect(events).toStrictEqual(expected.slice(0, 4));
+            parser.resume();
+            expect(events).toStrictEqual([...expected]);
+        }
     });
 
     it("should work without callbacks", () => {

@@ -295,12 +295,19 @@ export class Parser implements Callbacks {
     private pendingTagPushed = false;
     /**
      * Whether a callback for the pending start tag (`onopentagname` or
-     * `onattribute`) is currently running. The tokenizer completes the
-     * token and emits `onopentag` after such a callback returns, so
-     * ending the parser from one must still close the tag, unlike a
-     * start tag left unfinished at EOF.
+     * `onattribute`) is currently running. Such a callback runs before
+     * it is known whether the start tag token will complete, so an
+     * `end()` from one defers `onend` (see `deferredEnd`).
      */
     private inStartTagCallback = false;
+    /**
+     * Whether `onend` was deferred because the parser was ended from a
+     * start-tag callback. It is flushed once the pending token completes
+     * (`endOpenTag`, so the tag is closed after its `onopentag`) or the
+     * input runs out first (`write`/`resume` returning, so the unfinished
+     * tag is dropped like one left unfinished at EOF).
+     */
+    private deferredEnd = false;
     private attribname = "";
     private attribvalue = "";
     private attribs: null | { [key: string]: string } = null;
@@ -502,6 +509,8 @@ export class Parser implements Callbacks {
         ) {
             this.cbs.onclosetag(name, true);
         }
+        // The token completed, so a deferred end can close the tag now.
+        if (this.resets === resets) this.flushDeferredEnd();
     }
 
     /**
@@ -548,6 +557,55 @@ export class Parser implements Callbacks {
         ) {
             this.popElement(!isOpenImplied);
         }
+    }
+
+    /** Flush an `onend` deferred by a start-tag callback, if any. */
+    private flushDeferredEnd(): void {
+        /*
+         * Still inside the callback, completion is not known yet; a
+         * pause holds the end until `resume`.
+         */
+        if (
+            !this.deferredEnd ||
+            this.inStartTagCallback ||
+            !this.tokenizer.running
+        ) {
+            return;
+        }
+        this.deferredEnd = false;
+        this.emitEnd();
+    }
+
+    private emitEnd(): void {
+        // Set the end index for all remaining tags
+        this.endIndex = this.startIndex;
+        const { resets } = this;
+        /*
+         * Close (and pop) every remaining element, so that a callback
+         * that ended the parser re-entrantly does not close an element
+         * a second time when it returns.
+         */
+        while (this.stack.length > 0) {
+            // A callback may have reset the parser.
+            if (this.resets !== resets) break;
+            /*
+             * A start tag that never finished (EOF inside the tag, e.g.
+             * in a quoted attribute value) is already on the stack, but
+             * its `onopentag` never fired. Don't emit a close event for
+             * it; the unfinished tag is dropped, as at EOF in a tag in
+             * the HTML spec. Only a pending tag that was actually pushed
+             * can be that entry: while implied closes fire it is not on
+             * the stack yet, so a same-named ancestor is still closed.
+             * Void elements are never pushed, so a pending void tag must
+             * not suppress its parent's close.
+             */
+            const shouldDropPending =
+                this.pendingTagPushed &&
+                this.stack[this.stack.length - 1] === this.tagname;
+            if (shouldDropPending) this.pendingTagPushed = false;
+            this.popElement(true, !shouldDropPending);
+        }
+        this.cbs.onend?.();
     }
 
     private getInstructionName(value: string) {
@@ -885,38 +943,17 @@ export class Parser implements Callbacks {
 
     /** @internal */
     onend(): void {
-        // Set the end index for all remaining tags
-        this.endIndex = this.startIndex;
-        const { resets } = this;
         /*
-         * Close (and pop) every remaining element, so that a callback
-         * that ended the parser re-entrantly does not close an element
-         * a second time when it returns.
+         * Ended from a start-tag callback (`onopentagname`/
+         * `onattribute`): whether the pending token completes is not
+         * known yet, so defer until it does (`endOpenTag`) or the input
+         * runs out (`write`/`resume` returning).
          */
-        while (this.stack.length > 0) {
-            // A callback may have reset the parser.
-            if (this.resets !== resets) break;
-            /*
-             * A start tag that never finished (EOF inside the tag, e.g.
-             * in a quoted attribute value) is already on the stack, but
-             * its `onopentag` never fired. Don't emit a close event for
-             * it; the unfinished tag is dropped, as at EOF in a tag in
-             * the HTML spec. Only a pending tag that was actually pushed
-             * can be that entry: while implied closes fire it is not on
-             * the stack yet, so a same-named ancestor is still closed.
-             * Ending the parser from a start-tag callback
-             * (`onopentagname`/`onattribute`) also still closes the
-             * tag. Void elements are never pushed, so a pending void
-             * tag must not suppress its parent's close.
-             */
-            const shouldDropPending =
-                this.pendingTagPushed &&
-                !this.inStartTagCallback &&
-                this.stack[this.stack.length - 1] === this.tagname;
-            if (shouldDropPending) this.pendingTagPushed = false;
-            this.popElement(true, !shouldDropPending);
+        if (this.inStartTagCallback) {
+            this.deferredEnd = true;
+            return;
         }
-        this.cbs.onend?.();
+        this.emitEnd();
     }
 
     /**
@@ -929,6 +966,7 @@ export class Parser implements Callbacks {
         this.tagname = "";
         this.pendingTagPushed = false;
         this.inStartTagCallback = false;
+        this.deferredEnd = false;
         this.attribname = "";
         this.attribvalue = "";
         this.attribs = null;
@@ -970,6 +1008,13 @@ export class Parser implements Callbacks {
             // Count the chunk first, as a callback may call `reset()`.
             this.writeIndex++;
             this.tokenizer.write(chunk);
+            /*
+             * A start-tag callback may have ended the parser and
+             * deferred `onend`; the input has now run out without the
+             * pending token completing, so flush it (dropping the
+             * unfinished tag). A pause holds it until `resume`.
+             */
+            this.flushDeferredEnd();
         }
     }
 
@@ -1009,5 +1054,7 @@ export class Parser implements Callbacks {
         }
 
         if (this.ended) this.tokenizer.end();
+        // Flush an end deferred by a start-tag callback that also paused.
+        this.flushDeferredEnd();
     }
 }
