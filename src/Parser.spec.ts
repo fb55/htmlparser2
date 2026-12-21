@@ -287,6 +287,23 @@ describe("API", () => {
         },
     );
 
+    it("should keep a <button> inside <select> nested (#2579)", () => {
+        expect(
+            tagEvents(
+                "<select><button><selectedcontent></selectedcontent></button><option>A</option></select>",
+            ),
+        ).toEqual([
+            "<select>",
+            "<button>",
+            "<selectedcontent>",
+            "</selectedcontent>",
+            "</button>",
+            "<option>",
+            "</option>",
+            "</select>",
+        ]);
+    });
+
     it("should implicitly close table sections when another section opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
