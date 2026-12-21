@@ -517,6 +517,55 @@ describe("API", () => {
         ]);
     });
 
+    it("should synthesize implicit p/br while draining paused input", () => {
+        /*
+         * `end()` was requested while paused, but EOF has not been
+         * emitted yet: the queued input drains on `resume()` and must
+         * produce the same implicit elements as without pausing.
+         */
+        const events: string[] = [];
+        const parser = new Parser(recordEvents(events));
+        parser.pause();
+        parser.end("</p></br>");
+        parser.resume();
+        expect(events).toStrictEqual([
+            "opentagname p",
+            "opentag p {}",
+            "closetag p false",
+            "opentagname br",
+            "opentag br {}",
+            "closetag br false",
+            "end",
+        ]);
+    });
+
+    it("should not emit a synthetic br after onopentagname ends the parser", () => {
+        for (const endFrom of ["onopentagname", "onopentag"] as const) {
+            const events: string[] = [];
+            const handler = recordEvents(events);
+            const parser = new Parser({
+                ...handler,
+                onopentagname(name) {
+                    handler.onopentagname?.(name);
+                    if (endFrom === "onopentagname") parser.end();
+                },
+                onopentag(name, attribs, isImplied) {
+                    handler.onopentag?.(name, attribs, isImplied);
+                    if (endFrom === "onopentag") parser.end();
+                },
+                onerror(error) {
+                    events.push(`error ${error.message}`);
+                },
+            });
+            parser.write("</br>");
+            expect(events).toStrictEqual(
+                endFrom === "onopentagname"
+                    ? ["opentagname br", "end"]
+                    : ["opentagname br", "opentag br {}", "end"],
+            );
+        }
+    });
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {

@@ -333,6 +333,22 @@ export class Parser implements Callbacks {
     private writeIndex = 0;
     /** Indicates whether the parser has finished running / `.end` has been called. */
     private ended = false;
+    /**
+     * How many times EOF has actually been emitted (`emitEnd` ran).
+     * This lags `ended` while input queued behind a `pause()` is still
+     * draining: that input is parsed normally, so only an emitted end
+     * suppresses synthesizing implicit elements for buffered close
+     * tags. A count, like `resets`, so a callback emitting EOF can be
+     * detected by comparison.
+     */
+    private endsEmitted = 0;
+    /**
+     * Whether a synthetic `br` (from `</br>`) is being emitted. A
+     * callback that pauses, ends and resumes re-enters `onclosetag`
+     * for the same token before the tokenizer has advanced past it;
+     * the re-entrant call must not synthesize it again.
+     */
+    private synthesizingBr = false;
     /** Counts `reset()` calls, so a callback's reset can be detected. */
     private resets = 0;
     /** The start index of the last event. */
@@ -578,6 +594,7 @@ export class Parser implements Callbacks {
     }
 
     private emitEnd(): void {
+        this.endsEmitted++;
         // Set the end index for all remaining tags
         this.endIndex = this.startIndex;
         const { resets } = this;
@@ -741,7 +758,7 @@ export class Parser implements Callbacks {
     onclosetag(start: number, endIndex: number): void {
         this.endIndex = endIndex;
         const name = this.readTagName(start, endIndex);
-        const { resets } = this;
+        const { resets, endsEmitted } = this;
 
         if (!this.isVoidElement(name)) {
             const pos =
@@ -756,23 +773,42 @@ export class Parser implements Callbacks {
                 if (this.resets === resets && this.stack.length === pos + 1) {
                     this.popElement(false);
                 }
-            } else if (this.htmlMode && name === "p" && !this.ended) {
+            } else if (this.htmlMode && name === "p" && endsEmitted === 0) {
                 /*
-                 * Implicit open before close. Not after a reentrant
-                 * `end()`: EOF already popped the matching element, so
-                 * a buffered `</p>` must not synthesize a new one.
+                 * Implicit open before close. Not once EOF has been
+                 * emitted (a reentrant `end()` already popped the
+                 * matching element, so a buffered `</p>` must not
+                 * synthesize a new one after `onend`); input still
+                 * draining after a pause has not reached EOF yet.
                  */
                 this.emitOpenTag("p");
                 if (this.resets === resets) this.closeCurrentTag(true);
             }
-        } else if (this.htmlMode && name === "br" && !this.ended) {
+        } else if (
+            this.htmlMode &&
+            name === "br" &&
+            endsEmitted === 0 &&
+            !this.synthesizingBr
+        ) {
             // We can't use `emitOpenTag` for implicit open, as `br` would be implicitly closed.
-            this.cbs.onopentagname?.("br");
-            if (this.resets === resets) {
-                this.cbs.onopentag?.("br", {}, true);
-            }
-            if (this.resets === resets) {
-                this.cbs.onclosetag?.("br", false);
+            this.synthesizingBr = true;
+            try {
+                this.cbs.onopentagname?.("br");
+                // A callback may have ended (and emitted EOF) or reset.
+                if (
+                    this.resets === resets &&
+                    this.endsEmitted === endsEmitted
+                ) {
+                    this.cbs.onopentag?.("br", {}, true);
+                }
+                if (
+                    this.resets === resets &&
+                    this.endsEmitted === endsEmitted
+                ) {
+                    this.cbs.onclosetag?.("br", false);
+                }
+            } finally {
+                if (this.resets === resets) this.synthesizingBr = false;
             }
         }
 
@@ -995,6 +1031,8 @@ export class Parser implements Callbacks {
         this.bufferOffset = 0;
         this.writeIndex = 0;
         this.ended = false;
+        this.endsEmitted = 0;
+        this.synthesizingBr = false;
     }
 
     /**
