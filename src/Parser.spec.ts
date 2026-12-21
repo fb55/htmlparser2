@@ -329,6 +329,194 @@ describe("API", () => {
         }
     });
 
+    it("should preserve a reset in onend after a deferred end", () => {
+        /*
+         * The deferred end flushes while the tokenizer is still
+         * completing the old start tag. If onend resets the parser for
+         * reuse, the old token must not overwrite the reset state: the
+         * next document's tags must still open.
+         */
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        let hasEnded = false;
+        const parser = new Parser({
+            ...handler,
+            onopentagname(name) {
+                handler.onopentagname?.(name);
+                if (name === "a" && !hasEnded) parser.end();
+            },
+            onend() {
+                handler.onend?.();
+                if (!hasEnded) {
+                    hasEnded = true;
+                    parser.reset();
+                }
+            },
+        });
+        parser.write("<a>");
+        parser.write("<a>");
+        parser.end("<b>x</b>");
+        expect(events).toStrictEqual([
+            "opentagname a",
+            "opentag a {}",
+            "closetag a true",
+            "end",
+            "opentagname a",
+            "opentag a {}",
+            "opentagname b",
+            "opentag b {}",
+            "text x",
+            "closetag b false",
+            "closetag a true",
+            "end",
+        ]);
+    });
+
+    it("should preserve a partial tag written after a reset in onend", () => {
+        /*
+         * Like the reset above, but onend also writes the start of the
+         * next document. Completing that partial tag afterwards must
+         * open it instead of losing it to the old token's state.
+         */
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        let hasEnded = false;
+        const parser = new Parser({
+            ...handler,
+            onopentagname(name) {
+                handler.onopentagname?.(name);
+                if (name === "span" && !hasEnded) parser.end();
+            },
+            onend() {
+                handler.onend?.();
+                if (!hasEnded) {
+                    hasEnded = true;
+                    parser.reset();
+                    parser.write("<b");
+                }
+            },
+        });
+        parser.write("<div><span>");
+        parser.end(">x</b>");
+        expect(events).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname span",
+            "opentag span {}",
+            "closetag span true",
+            "closetag div true",
+            "end",
+            "opentagname b",
+            "opentag b {}",
+            "text x",
+            "closetag b false",
+            "end",
+        ]);
+    });
+
+    it("should preserve a reset in onend after a deferred self-closing end", () => {
+        /*
+         * The self-closing completion path flushes the deferred end
+         * from inside the tokenizer as well.
+         */
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        let hasEnded = false;
+        const parser = new Parser(
+            {
+                ...handler,
+                onopentagname(name) {
+                    handler.onopentagname?.(name);
+                    if (name === "span" && !hasEnded) parser.end();
+                },
+                onend() {
+                    handler.onend?.();
+                    if (!hasEnded) {
+                        hasEnded = true;
+                        parser.reset();
+                    }
+                },
+            },
+            { recognizeSelfClosing: true },
+        );
+        parser.write("<div><span/>");
+        parser.write("<a>");
+        parser.end("<b>x</b>");
+        expect(events).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "opentagname span",
+            "opentag span {}",
+            "closetag span true",
+            "closetag div true",
+            "end",
+            "opentagname a",
+            "opentag a {}",
+            "opentagname b",
+            "opentag b {}",
+            "text x",
+            "closetag b false",
+            "closetag a true",
+            "end",
+        ]);
+    });
+
+    it("should not reopen a paragraph after a reentrant end", () => {
+        /*
+         * Ending the parser from onopentag (or, deferred, from
+         * onopentagname) pops the paragraph at EOF. The buffered
+         * `</p>` must then not be treated as unmatched and synthesize
+         * a second, implied paragraph after onend.
+         */
+        for (const endFrom of ["onopentag", "onopentagname"] as const) {
+            const events: string[] = [];
+            const handler = recordEvents(events);
+            const parser = new Parser({
+                ...handler,
+                onopentagname(name) {
+                    handler.onopentagname?.(name);
+                    if (endFrom === "onopentagname" && name === "p") {
+                        parser.end();
+                    }
+                },
+                onopentag(name, attribs, isImplied) {
+                    handler.onopentag?.(name, attribs, isImplied);
+                    if (endFrom === "onopentag" && name === "p") {
+                        parser.end();
+                    }
+                },
+                onerror(error) {
+                    events.push(`error ${error.message}`);
+                },
+            });
+            parser.write("<p></p>");
+            expect(events).toStrictEqual([
+                "opentagname p",
+                "opentag p {}",
+                "closetag p true",
+                "end",
+            ]);
+        }
+
+        // A buffered `</br>` must not synthesize a `br` after EOF either.
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser({
+            ...handler,
+            onopentag(name, attribs, isImplied) {
+                handler.onopentag?.(name, attribs, isImplied);
+                if (name === "div") parser.end();
+            },
+        });
+        parser.write("<div></br>");
+        expect(events).toStrictEqual([
+            "opentagname div",
+            "opentag div {}",
+            "closetag div true",
+            "end",
+        ]);
+    });
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {

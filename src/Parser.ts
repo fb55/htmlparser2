@@ -500,7 +500,8 @@ export class Parser implements Callbacks {
 
         if (this.attribs) {
             this.cbs.onopentag?.(name, this.attribs, isImplied);
-            this.attribs = null;
+            // A callback may have reset the parser and started a new tag.
+            if (this.resets === resets) this.attribs = null;
         }
         if (
             this.resets === resets &&
@@ -725,10 +726,11 @@ export class Parser implements Callbacks {
      */
     onopentagend(endIndex: number): void {
         this.endIndex = endIndex;
+        const { resets } = this;
         this.endOpenTag(false);
 
-        // Set `startIndex` for next node
-        this.startIndex = endIndex + 1;
+        // Set `startIndex` for next node, unless a callback reset the parser.
+        if (this.resets === resets) this.startIndex = endIndex + 1;
     }
 
     /**
@@ -739,6 +741,7 @@ export class Parser implements Callbacks {
     onclosetag(start: number, endIndex: number): void {
         this.endIndex = endIndex;
         const name = this.readTagName(start, endIndex);
+        const { resets } = this;
 
         if (!this.isVoidElement(name)) {
             const pos =
@@ -747,24 +750,34 @@ export class Parser implements Callbacks {
                     : this.stack.lastIndexOf(name);
             if (pos !== -1) {
                 // A callback may have reset the stack.
-                while (this.stack.length > pos + 1) {
+                while (this.resets === resets && this.stack.length > pos + 1) {
                     this.popElement(true);
                 }
-                if (this.stack.length === pos + 1) this.popElement(false);
-            } else if (this.htmlMode && name === "p") {
-                // Implicit open before close
+                if (this.resets === resets && this.stack.length === pos + 1) {
+                    this.popElement(false);
+                }
+            } else if (this.htmlMode && name === "p" && !this.ended) {
+                /*
+                 * Implicit open before close. Not after a reentrant
+                 * `end()`: EOF already popped the matching element, so
+                 * a buffered `</p>` must not synthesize a new one.
+                 */
                 this.emitOpenTag("p");
-                this.closeCurrentTag(true);
+                if (this.resets === resets) this.closeCurrentTag(true);
             }
-        } else if (this.htmlMode && name === "br") {
+        } else if (this.htmlMode && name === "br" && !this.ended) {
             // We can't use `emitOpenTag` for implicit open, as `br` would be implicitly closed.
             this.cbs.onopentagname?.("br");
-            this.cbs.onopentag?.("br", {}, true);
-            this.cbs.onclosetag?.("br", false);
+            if (this.resets === resets) {
+                this.cbs.onopentag?.("br", {}, true);
+            }
+            if (this.resets === resets) {
+                this.cbs.onclosetag?.("br", false);
+            }
         }
 
-        // Set `startIndex` for next node
-        this.startIndex = endIndex + 1;
+        // Set `startIndex` for next node, unless a callback reset the parser.
+        if (this.resets === resets) this.startIndex = endIndex + 1;
     }
 
     /**
@@ -774,10 +787,11 @@ export class Parser implements Callbacks {
     onselfclosingtag(endIndex: number): void {
         this.endIndex = endIndex;
         if (this.recognizeSelfClosing || this.isInForeignContext()) {
+            const { resets } = this;
             this.closeCurrentTag(false);
 
-            // Set `startIndex` for next node
-            this.startIndex = endIndex + 1;
+            // Set `startIndex` for next node, unless a callback reset the parser.
+            if (this.resets === resets) this.startIndex = endIndex + 1;
         } else {
             // Ignore the fact that the tag is self-closing.
             this.onopentagend(endIndex);

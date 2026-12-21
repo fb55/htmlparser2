@@ -561,6 +561,23 @@ export default class Tokenizer {
             this.stateText(c);
         }
     }
+
+    /**
+     * A callback may have reset the tokenizer and parsed new input; stay
+     * where it ended instead of letting the old token overwrite the new
+     * state. The parse loop advances `index` after the current state
+     * returns, so step back one position first.
+     */
+    private rewindAfterReset(): void {
+        if (this.finished) {
+            // The input was also ended and its trailing data emitted.
+            this.sectionStart = this.buffer.length + this.offset;
+            this.index = this.sectionStart - 1;
+        } else {
+            this.index--;
+        }
+    }
+
     private stateInTagName(c: number): void {
         if (!isEndOfTagSection(c)) {
             return;
@@ -568,15 +585,8 @@ export default class Tokenizer {
 
         const { resets } = this;
         this.cbs.onopentagname(this.sectionStart, this.index);
-        // A callback may have reset the tokenizer and parsed new input; stay where it ended.
         if (this.resets !== resets) {
-            if (this.finished) {
-                // The input was also ended and its trailing data emitted.
-                this.sectionStart = this.buffer.length + this.offset;
-                this.index = this.sectionStart - 1;
-            } else {
-                this.index--;
-            }
+            this.rewindAfterReset();
             return;
         }
         this.sectionStart = -1;
@@ -608,7 +618,12 @@ export default class Tokenizer {
             return;
         }
 
+        const { resets } = this;
         this.cbs.onclosetag(this.sectionStart, this.index);
+        if (this.resets !== resets) {
+            this.rewindAfterReset();
+            return;
+        }
         this.sectionStart = -1;
         this.state = State.AfterClosingTagName;
         this.stateAfterClosingTagName(c);
@@ -624,7 +639,12 @@ export default class Tokenizer {
     }
     private stateBeforeAttributeName(c: number): void {
         if (c === CharCodes.Gt) {
+            const { resets } = this;
             this.cbs.onopentagend(this.index);
+            if (this.resets !== resets) {
+                this.rewindAfterReset();
+                return;
+            }
             this.enterTagBody();
             this.sectionStart = this.index + 1;
         } else if (c === CharCodes.Slash) {
@@ -645,7 +665,12 @@ export default class Tokenizer {
      */
     private stateInSelfClosingTag(c: number): void {
         if (c === CharCodes.Gt) {
+            const { resets } = this;
             this.cbs.onselfclosingtag(this.index);
+            if (this.resets !== resets) {
+                this.rewindAfterReset();
+                return;
+            }
             this.sectionStart = this.index + 1;
 
             if (!this.recognizeSelfClosing) {
