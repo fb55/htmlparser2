@@ -420,13 +420,31 @@ export class Parser implements Callbacks {
             /*
              * Table content also closes a `caption` that has open children
              * (eg. `<caption><span>cap<tbody>`): pop through the children
-             * until the caption itself is closed. A nested `table` starts
-             * its own caption scope, so the scan stops there.
+             * until the caption itself is closed. A nested `table` or
+             * `template` starts its own caption scope, so the scan stops
+             * there; so does a foreign element or an HTML integration
+             * point inside one, as a caption outside it is not in scope.
+             * The `openCounts` check keeps the scan from running on every
+             * table opener when no caption is open at all.
              */
-            if (impliesClose.has("caption") && !this.isInForeignContext()) {
+            if (
+                impliesClose.has("caption") &&
+                !this.isInForeignContext() &&
+                (!this.openCounts || this.openCounts.has("caption"))
+            ) {
+                const isInForeign = this.foreignContext.some(
+                    (context) => context !== ForeignContext.None,
+                );
                 for (let index = this.stack.length - 1; index >= 0; index--) {
                     const open = this.stack[index];
-                    if (open === "table") break;
+                    if (open === "table" || open === "template") break;
+                    if (
+                        isInForeign &&
+                        (foreignContextElements.has(open) ||
+                            htmlIntegrationElements.has(open))
+                    ) {
+                        break;
+                    }
                     if (open === "caption") {
                         while (this.stack.length > index) {
                             this.popElement(true);
