@@ -309,7 +309,57 @@ describe("API", () => {
         ]);
     });
 
+    it("should close through <caption> children when table content opens", () => {
+        expect(tagEvents("<table><caption><span>cap<tbody></table>")).toEqual([
+            "<table>",
+            "<caption>",
+            "<span>",
+            "</span>",
+            "</caption>",
+            "<tbody>",
+            "</tbody>",
+            "</table>",
+        ]);
+    });
+
+    it("should not close an outer <caption> for a nested table", () => {
+        expect(
+            tagEvents(
+                "<table><caption><table><caption>in<tbody></table></table>",
+            ),
+        ).toEqual([
+            "<table>",
+            "<caption>",
+            "<table>",
+            "<caption>",
+            "</caption>",
+            "<tbody>",
+            "</tbody>",
+            "</table>",
+            "</caption>",
+            "</table>",
+        ]);
+    });
+
     it.each(["svg", "math"])(
+        "should keep a nested <caption> nested inside <%s>",
+        (root) => {
+            expect(
+                tagEvents(
+                    `<${root}><caption><caption>x</caption>y</caption></${root}>`,
+                ),
+            ).toEqual([
+                `<${root}>`,
+                "<caption>",
+                "<caption>",
+                "</caption>",
+                "</caption>",
+                `</${root}>`,
+            ]);
+        },
+    );
+
+    it.each(["svg", "math"](
         "should keep a nested <colgroup> nested inside <%s>",
         (root) => {
             expect(

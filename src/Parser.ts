@@ -417,12 +417,37 @@ export class Parser implements Callbacks {
         const impliesClose = this.htmlMode && openImpliesClose.get(name);
 
         if (impliesClose) {
+            /*
+             * Table content also closes a `caption` that has open children
+             * (eg. `<caption><span>cap<tbody>`): pop through the children
+             * until the caption itself is closed. A nested `table` starts
+             * its own caption scope, so the scan stops there.
+             */
+            if (impliesClose.has("caption") && !this.isInForeignContext()) {
+                for (let index = this.stack.length - 1; index >= 0; index--) {
+                    const open = this.stack[index];
+                    if (open === "table") break;
+                    if (open === "caption") {
+                        while (this.stack.length > index) {
+                            this.popElement(true);
+                            // A callback may have reset the parser.
+                            if (this.resets !== resets) return;
+                        }
+                        break;
+                    }
+                }
+            }
+
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&
-                // The HTML table rule doesn't apply to an SVG or MathML `colgroup`.
+                /*
+                 * The HTML table rules don't apply to an SVG or MathML
+                 * `caption` or `colgroup`.
+                 */
                 !(
-                    this.stack[this.stack.length - 1] === "colgroup" &&
+                    (this.stack[this.stack.length - 1] === "caption" ||
+                        this.stack[this.stack.length - 1] === "colgroup") &&
                     this.isInForeignContext()
                 )
             ) {
