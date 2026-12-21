@@ -87,24 +87,24 @@ That's it?!
 
 All callbacks are optional. The handler object you pass to `Parser` may implement any subset of these:
 
-| Event                                 | Description                                                                                                                                                           |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------                     |
-| `onopentag(name, attribs, isImplied)` | Opening tag. `attribs` is an object mapping attribute names to values. `isImplied` is `true` when the tag was opened implicitly (HTML mode only).                     |
-| `onopentagname(name)`                 | Emitted for the tag name as soon as it is available (before attributes are parsed).                                                                                   |
-| `onattribute(name, value, quote)`     | Attribute. `quote` is `"` / `'` / `null` (unquoted) / `undefined` (no value, e.g. `disabled`).                                                                        |
-| `onclosetag(name, isImplied)`         | Closing tag. `isImplied` is `true` when the tag was closed implicitly (HTML mode only).                                                                               |
-| `ontext(data)`                        | Text content. May fire multiple times for a single text node.                                                                                                         |
-| `oncomment(data)`                     | Comment (content between `<!--` and `-->`).                                                                                                                           |
-| `oncdatastart()`                      | Opening of a CDATA section (`<![CDATA[`). Emitted only with `recognizeCDATA` or `xmlMode` (see the note below the table).                                             |
-| `oncdataend()`                        | End of a CDATA section (`]]>`) (same conditions as `oncdatastart`).                                                                                                   |
-| `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`; XML mode only). `<!DOCTYPE ...>` is reported here too, in both modes, with a `!`-prefixed name.                           |
-| `oncommentend()`                      | Fires after a comment has ended.                                                                                                                                      |
-| `onparserinit(parser)`                | Fires when the parser is initialized or reset.                                                                                                                        |
-| `onreset()`                           | Fires when `parser.reset()` is called.                                                                                                                                |
-| `onend()`                             | Fires when parsing is complete.                                                                                                                                       |
-| `onerror(error)`                      | Fires on error.                                                                                                                                                       |
+| Event                                 | Description                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onopentag(name, attribs, isImplied)` | Opening tag. `attribs` is an object mapping attribute names to values. `isImplied` is `true` when the tag was opened implicitly (HTML mode only). |
+| `onopentagname(name)`                 | Emitted for the tag name as soon as it is available (before attributes are parsed).                                                               |
+| `onattribute(name, value, quote)`     | Attribute. `quote` is `"` / `'` / `null` (unquoted) / `undefined` (no value, e.g. `disabled`).                                                    |
+| `onclosetag(name, isImplied)`         | Closing tag. `isImplied` is `true` when the tag was closed implicitly (HTML mode only).                                                           |
+| `ontext(data)`                        | Text content. May fire multiple times for a single text node.                                                                                     |
+| `oncomment(data)`                     | Comment (content between `<!--` and `-->`).                                                                                                       |
+| `oncdatastart()`                      | Opening of a CDATA section (`<![CDATA[`). Only with `recognizeCDATA` or `xmlMode`.                                                                |
+| `oncdataend()`                        | End of a CDATA section (`]]>`). Only with `recognizeCDATA` or `xmlMode`.                                                                          |
+| `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`; XML mode only). Also `<!DOCTYPE ...>` in both modes, with a `!`-prefixed name.                        |
+| `oncommentend()`                      | Fires after a comment has ended.                                                                                                                  |
+| `onparserinit(parser)`                | Fires when the parser is initialized or reset.                                                                                                    |
+| `onreset()`                           | Fires when `parser.reset()` is called.                                                                                                            |
+| `onend()`                             | Fires when parsing is complete.                                                                                                                   |
+| `onerror(error)`                      | Fires on error.                                                                                                                                   |
 
-Without `recognizeCDATA` or `xmlMode`, the CDATA callbacks are not emitted. In SVG/MathML content only the text of the section goes to `ontext`; in HTML content, outside raw-text/RCDATA elements, it starts a bogus comment (`oncomment`) that ends at the first `>` or at the end of input: `<![CDATA[a > b]]>` gives `oncomment("[CDATA[a ")`, then `ontext(" b]]>")`. Which one applies depends on whether the parser is in foreign content there, not on the tag name alone: a `<div>` inside `<foreignObject>` counts as HTML content, a `<div>` directly inside `<svg>` does not. Only a tag named exactly `svg` or `math` enters foreign content (tags are lowercased unless `lowerCaseTags` is `false`), so with `lowerCaseTags: false` an uppercase `<SVG>` or `<MATH>` opened in HTML content gets the bogus comment as well. Raw-text/RCDATA elements in HTML content (`script`, `style`, `textarea`, …) pass `<![CDATA[…]]>` to `ontext` as text, even with `recognizeCDATA`.
+Without `recognizeCDATA` or `xmlMode`, the CDATA callbacks don't fire: in SVG/MathML content the section's text goes to `ontext`, and in HTML content the section is parsed as a comment.
 
 ### Parser options
 
