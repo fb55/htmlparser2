@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Tokenizer } from "./index.js";
+import { Parser, Tokenizer } from "./index.js";
 import type { Callbacks } from "./Tokenizer.js";
 
 function tokenize(
@@ -210,6 +210,32 @@ describe("Tokenizer", () => {
                 ["onclosetag", 35, 36],
                 ["ontext", 37, 41],
                 ["ontextentity", 60, 44],
+                ["onend"],
+            ]));
+
+        it("for an entity after a partial RCDATA end tag across writes", () => {
+            const input = "<title></titl&amp;<</title>";
+            for (let split = 0; split <= input.length; split++) {
+                let text = "";
+                const parser = new Parser({
+                    ontext(chunk) {
+                        text += chunk;
+                    },
+                });
+                parser.write(input.slice(0, split));
+                parser.write(input.slice(split));
+                parser.end();
+                expect(text).toBe("</titl&<");
+            }
+        });
+
+        it("for an entity after `<` in RCDATA", () =>
+            expect(tokenize("<title><&amp;</title>")).toEqual([
+                ["onopentagname", 1, 6],
+                ["onopentagend", 6],
+                ["ontext", 7, 8],
+                ["ontextentity", 38, 13],
+                ["onclosetag", 15, 20],
                 ["onend"],
             ]));
     });
