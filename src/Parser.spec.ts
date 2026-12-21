@@ -269,6 +269,46 @@ describe("API", () => {
         },
     );
 
+    it.each(["col", "colgroup", "thead", "tbody", "tfoot", "tr", "td", "th"])(
+        "should implicitly close <caption> when <%s> opens",
+        (name) => {
+            expect(tagEvents(`<table><caption>cap<${name}></table>`)).toEqual([
+                "<table>",
+                "<caption>",
+                "</caption>",
+                `<${name}>`,
+                `</${name}>`,
+                "</table>",
+            ]);
+        },
+    );
+
+    it("should implicitly close <colgroup> when <caption> opens", () => {
+        expect(tagEvents("<table><colgroup><col><caption>cap</table>")).toEqual(
+            [
+                "<table>",
+                "<colgroup>",
+                "<col>",
+                "</col>",
+                "</colgroup>",
+                "<caption>",
+                "</caption>",
+                "</table>",
+            ],
+        );
+    });
+
+    it("should implicitly close a previous <caption>", () => {
+        expect(tagEvents("<table><caption>a<caption>b</table>")).toEqual([
+            "<table>",
+            "<caption>",
+            "</caption>",
+            "<caption>",
+            "</caption>",
+            "</table>",
+        ]);
+    });
+
     it.each(["svg", "math"])(
         "should keep a nested <colgroup> nested inside <%s>",
         (root) => {
