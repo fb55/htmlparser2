@@ -67,7 +67,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["form", pTag],
     ["header", pTag],
     ["hgroup", pTag],
-    ["hr", pTag],
+    ["hr", new Set(["p", "option", "optgroup"])],
     ["listing", pTag],
     ["main", pTag],
     ["menu", pTag],

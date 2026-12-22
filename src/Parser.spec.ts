@@ -269,6 +269,29 @@ describe("API", () => {
         },
     );
 
+    it("should implicitly close <option> and <optgroup> when <hr> opens", () => {
+        expect(
+            tagEvents(
+                "<select><option>A<hr><optgroup><option>B<hr><option>C</select>",
+            ),
+        ).toEqual([
+            "<select>",
+            "<option>",
+            "</option>",
+            "<hr>",
+            "</hr>",
+            "<optgroup>",
+            "<option>",
+            "</option>",
+            "</optgroup>",
+            "<hr>",
+            "</hr>",
+            "<option>",
+            "</option>",
+            "</select>",
+        ]);
+    });
+
     it.each(["svg", "math"])(
         "should keep a nested <colgroup> nested inside <%s>",
         (root) => {
