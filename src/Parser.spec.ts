@@ -273,6 +273,71 @@ describe("API", () => {
         ]);
     });
 
+    it("should close descendants of an unfinished output before the next button", () => {
+        expect(tagEvents("<button><output><span>7<button>")).toEqual([
+            "<button>",
+            "<output>",
+            "<span>",
+            "</span>",
+            "</output>",
+            "</button>",
+            "<button>",
+            "</button>",
+        ]);
+    });
+
+    it.each(["svg", "math", "template"])(
+        "should not close the outer button across a <%s> boundary",
+        (root) => {
+            const html = `<button><${root}><output><button>`;
+            expect(tagEvents(html).slice(0, 4)).toEqual([
+                "<button>",
+                `<${root}>`,
+                "<output>",
+                "<button>",
+            ]);
+        },
+    );
+
+    it.each(["svg", "math"])(
+        "should not close button and output elements inside <%s>",
+        (root) => {
+            const html = `<${root}><button><output><button>`;
+            expect(tagEvents(html).slice(0, 4)).toEqual([
+                `<${root}>`,
+                "<button>",
+                "<output>",
+                "<button>",
+            ]);
+        },
+    );
+
+    it("should wait for resume when closing an output pauses the parser", () => {
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser({
+            ...handler,
+            onclosetag(name, implied) {
+                handler.onclosetag?.(name, implied);
+                if (name === "output") parser.pause();
+            },
+        });
+        parser.write("<button><output>");
+        events.length = 0;
+        parser.end("<button>Next");
+        expect(events).toEqual(["closetag output true"]);
+        parser.resume();
+        expect(events).toEqual([
+            "closetag output true",
+            "closetag button true",
+            "opentagname button",
+            "opentag button {}",
+            "text Next",
+            "closetag button true",
+            "end",
+        ]);
+    });
+
     it("should keep a button inside a standalone output", () => {
         expect(tagEvents("<output><button>Next</button></output>")).toEqual([
             "<output>",

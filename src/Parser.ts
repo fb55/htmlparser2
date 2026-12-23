@@ -113,6 +113,17 @@ const voidElements = new Set([
 ]);
 
 const foreignContextElements = new Set(["math", "svg"]);
+const buttonScopeBoundaries = new Set([
+    "applet",
+    "caption",
+    "html",
+    "marquee",
+    "object",
+    "table",
+    "td",
+    "th",
+    "template",
+]);
 
 /**
  * Elements that can be used to integrate HTML content within foreign namespaces (e.g., SVG or MathML).
@@ -297,6 +308,7 @@ export class Parser implements Callbacks {
      * one lookup instead of a scan of every open element.
      */
     private openCounts: Map<string, number> | null = null;
+    private pendingButtonDepth = -1;
     private readonly foreignContext: ForeignContext[];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
@@ -389,6 +401,33 @@ export class Parser implements Callbacks {
         return name;
     }
 
+    /** Find the nearest button hidden by an unfinished output in HTML scope. */
+    private buttonWithOutput(): number {
+        if (
+            this.isInForeignContext() ||
+            (this.openCounts &&
+                !(
+                    this.openCounts.has("button") &&
+                    this.openCounts.has("output")
+                ))
+        ) {
+            return -1;
+        }
+        let hasOutput = false;
+        for (let index = this.stack.length - 1; index >= 0; index--) {
+            const tag = this.stack[index];
+            if (tag === "button") return hasOutput ? index : -1;
+            if (
+                buttonScopeBoundaries.has(tag) ||
+                htmlIntegrationElements.has(tag)
+            ) {
+                break;
+            }
+            if (tag === "output") hasOutput = true;
+        }
+        return -1;
+    }
+
     private emitOpenTag(name: string) {
         this.openTagStart = this.startIndex;
         this.tagname = name;
@@ -414,14 +453,20 @@ export class Parser implements Callbacks {
         const impliesClose = this.htmlMode && openImpliesClose.get(name);
 
         if (impliesClose) {
-            // An unclosed output can hide the button that the next button closes.
-            if (
-                name === "button" &&
-                this.stack[this.stack.length - 1] === "output" &&
-                this.stack[this.stack.length - 2] === "button"
-            ) {
-                this.popElement(true);
-                if (this.resets !== resets) return;
+            if (name === "button") {
+                const depth =
+                    this.pendingButtonDepth < 0
+                        ? this.buttonWithOutput()
+                        : this.pendingButtonDepth;
+                this.pendingButtonDepth = -1;
+                while (depth >= 0 && this.stack.length > depth) {
+                    this.popElement(true);
+                    if (this.resets !== resets) return;
+                    if (!this.tokenizer.running) {
+                        this.pendingButtonDepth = depth;
+                        return;
+                    }
+                }
             }
             while (
                 this.stack.length > 0 &&
@@ -869,6 +914,7 @@ export class Parser implements Callbacks {
         this.attribs = null;
         this.stack.length = 0;
         this.openCounts = null;
+        this.pendingButtonDepth = -1;
         this.startIndex = 0;
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);
@@ -934,6 +980,11 @@ export class Parser implements Callbacks {
      * Resumes parsing after `pause` was called.
      */
     resume(): void {
+        if (this.pendingButtonDepth >= 0) {
+            this.tokenizer.running = true;
+            this.emitOpenTag("button");
+            if (this.pendingButtonDepth >= 0) return;
+        }
         this.tokenizer.resume();
 
         while (

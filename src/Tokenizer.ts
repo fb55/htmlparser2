@@ -590,6 +590,11 @@ export default class Tokenizer {
         }
         this.sectionStart = -1;
         this.state = State.BeforeAttributeName;
+        if (!this.running) {
+            // Process the delimiter on resume, after the open name is handled.
+            this.index--;
+            return;
+        }
         this.stateBeforeAttributeName(c);
     }
     private stateBeforeClosingTagName(c: number): void {
