@@ -414,6 +414,15 @@ export class Parser implements Callbacks {
         const impliesClose = this.htmlMode && openImpliesClose.get(name);
 
         if (impliesClose) {
+            // An unclosed output can hide the button that the next button closes.
+            if (
+                name === "button" &&
+                this.stack[this.stack.length - 1] === "output" &&
+                this.stack[this.stack.length - 2] === "button"
+            ) {
+                this.popElement(true);
+                if (this.resets !== resets) return;
+            }
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&

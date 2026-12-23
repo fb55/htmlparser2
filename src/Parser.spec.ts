@@ -261,6 +261,27 @@ describe("API", () => {
         ]);
     });
 
+    it("should close a button and its open output before another button", () => {
+        const html = "<button><output>7<button>Next</button>";
+        expect(tagEvents(html)).toEqual([
+            "<button>",
+            "<output>",
+            "</output>",
+            "</button>",
+            "<button>",
+            "</button>",
+        ]);
+    });
+
+    it("should keep a button inside a standalone output", () => {
+        expect(tagEvents("<output><button>Next</button></output>")).toEqual([
+            "<output>",
+            "<button>",
+            "</button>",
+            "</output>",
+        ]);
+    });
+
     it.each(["colgroup", "tbody", "tr"])(
         "should implicitly close <colgroup> when <%s> opens",
         (name) => {
