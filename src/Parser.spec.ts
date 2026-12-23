@@ -338,6 +338,30 @@ describe("API", () => {
         ]);
     });
 
+    it("should respect a second pause in the resumed button name callback", () => {
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser({
+            ...handler,
+            onclosetag(name) {
+                if (name === "output") parser.pause();
+            },
+            onopentagname(name) {
+                if (name === "button" && events.length > 0) parser.pause();
+            },
+        });
+        parser.end("<button><output><button>Next");
+        const before = [...events];
+        parser.resume();
+        expect(events).toEqual(before);
+        parser.resume();
+        expect(events.slice(before.length)).toEqual([
+            "opentag button {}",
+            "text Next",
+            "end",
+        ]);
+    });
+
     it("should keep a button inside a standalone output", () => {
         expect(tagEvents("<output><button>Next</button></output>")).toEqual([
             "<output>",
@@ -502,6 +526,16 @@ describe("API", () => {
             expect(reads).toBeLessThan(depth * 10);
         },
     );
+
+    it("should skip ancestors outside the current button scope", () => {
+        const depth = 100;
+        const parser = new Parser({});
+        parser.write(`<button><output><template>${"<div>".repeat(depth)}`);
+        const reads = countArrayReads(parser, "stack", () =>
+            parser.write("<button></button>".repeat(depth)),
+        );
+        expect(reads).toBeLessThan(depth * 10);
+    });
 
     it("should do linear work on the foreign context stack", () => {
         const depth = 500;

@@ -308,6 +308,8 @@ export class Parser implements Callbacks {
      * one lookup instead of a scan of every open element.
      */
     private openCounts: Map<string, number> | null = null;
+    /** Stack indices of buttons, their first open output and scope boundaries. */
+    private readonly buttonScope: number[] = [];
     private pendingButtonDepth = -1;
     private readonly foreignContext: ForeignContext[];
     private readonly cbs: Partial<Handler>;
@@ -401,31 +403,28 @@ export class Parser implements Callbacks {
         return name;
     }
 
-    /** Find the nearest button hidden by an unfinished output in HTML scope. */
-    private buttonWithOutput(): number {
+    private trackButtonScope(name: string): void {
+        const scope = this.buttonScope;
         if (
-            this.isInForeignContext() ||
-            (this.openCounts &&
-                !(
-                    this.openCounts.has("button") &&
-                    this.openCounts.has("output")
-                ))
+            name === "button" ||
+            buttonScopeBoundaries.has(name) ||
+            htmlIntegrationElements.has(name) ||
+            foreignContextElements.has(name) ||
+            (name === "output" &&
+                this.stack[scope[scope.length - 1]] === "button")
         ) {
-            return -1;
+            scope.push(this.stack.length - 1);
         }
-        let hasOutput = false;
-        for (let index = this.stack.length - 1; index >= 0; index--) {
-            const tag = this.stack[index];
-            if (tag === "button") return hasOutput ? index : -1;
-            if (
-                buttonScopeBoundaries.has(tag) ||
-                htmlIntegrationElements.has(tag)
-            ) {
-                break;
-            }
-            if (tag === "output") hasOutput = true;
-        }
-        return -1;
+    }
+
+    private buttonWithOutput(): number {
+        const scope = this.buttonScope;
+        // An output is recorded only when the preceding entry is its button.
+        return scope.length >= 2 &&
+            this.stack[scope[scope.length - 1]] === "output" &&
+            !this.isInForeignContext()
+            ? scope[scope.length - 2]
+            : -1;
     }
 
     private emitOpenTag(name: string) {
@@ -497,6 +496,9 @@ export class Parser implements Callbacks {
             }
 
             if (this.htmlMode) {
+                if (name === "button" || this.buttonScope.length > 0) {
+                    this.trackButtonScope(name);
+                }
                 if (name === "svg") {
                     this.foreignContext.push(ForeignContext.Svg);
                 } else if (name === "math") {
@@ -532,6 +534,12 @@ export class Parser implements Callbacks {
     private popElement(isImplied: boolean): void {
         // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
         const element = this.stack.pop()!;
+        if (
+            this.buttonScope.length > 0 &&
+            this.buttonScope[this.buttonScope.length - 1] === this.stack.length
+        ) {
+            this.buttonScope.pop();
+        }
         if (this.openCounts) {
             const count = this.openCounts.get(element) ?? 0;
             if (count > 1) {
@@ -914,6 +922,7 @@ export class Parser implements Callbacks {
         this.attribs = null;
         this.stack.length = 0;
         this.openCounts = null;
+        this.buttonScope.length = 0;
         this.pendingButtonDepth = -1;
         this.startIndex = 0;
         this.endIndex = 0;
@@ -981,9 +990,11 @@ export class Parser implements Callbacks {
      */
     resume(): void {
         if (this.pendingButtonDepth >= 0) {
-            this.tokenizer.running = true;
+            const { tokenizer } = this;
+            tokenizer.running = true;
             this.emitOpenTag("button");
-            if (this.pendingButtonDepth >= 0) return;
+            // Either a closing callback or the opening name can pause again.
+            if (!this.tokenizer.running) return;
         }
         this.tokenizer.resume();
 
