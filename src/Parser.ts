@@ -977,6 +977,9 @@ export class Parser implements Callbacks {
      * Resumes parsing after `pause` was called.
      */
     resume(): void {
+        // A deferred close callback can itself call resume().
+        const { running } = this.tokenizer;
+        if (running) return;
         this.tokenizer.resume();
 
         while (

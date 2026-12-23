@@ -5,6 +5,7 @@ import type { Callbacks } from "./Tokenizer.js";
 function tokenize(
     data: string | ((tokenizer: Tokenizer, log: unknown[][]) => void),
     options = {},
+    shouldPauseOnOpen = false,
 ) {
     const log: unknown[][] = [];
     const tokenizer = new Tokenizer(
@@ -18,6 +19,9 @@ function tokenize(
                     }
                     return (...values: unknown[]) => {
                         log.push([property, ...values]);
+                        if (shouldPauseOnOpen && property === "onopentagname") {
+                            tokenizer.pause();
+                        }
                     };
                 },
             },
@@ -263,6 +267,26 @@ describe("Tokenizer", () => {
 
     it("should treat <? and <! as bogus comments in HTML", () => {
         expect(tokenize("<?foo><!foo>")).toMatchSnapshot();
+    });
+
+    it("should keep the delimiter across writes while paused", () => {
+        const events = tokenize(
+            (tokenizer, log) => {
+                tokenizer.write("<div>");
+                tokenizer.write("text");
+                expect(log).toEqual([["onopentagname", 1, 4]]);
+                tokenizer.resume();
+                tokenizer.end();
+            },
+            {},
+            true,
+        );
+        expect(events).toEqual([
+            ["onopentagname", 1, 4],
+            ["onopentagend", 4],
+            ["ontext", 5, 9],
+            ["onend"],
+        ]);
     });
 
     it("should ignore empty closing tags", () => {

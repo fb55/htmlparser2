@@ -418,6 +418,26 @@ describe("API", () => {
         expect(events).toEqual(["output", "resume", "button"]);
     });
 
+    it("should ignore a nested resume while replaying an opening button", () => {
+        const events: string[] = [];
+        const parser = new Parser({
+            onclosetag(name, implied) {
+                if (!implied) return;
+                if (name === "b") parser.pause();
+                else if (name === "button") parser.resume();
+            },
+            onopentag(name, attributes) {
+                events.push("id" in attributes ? attributes["id"] : name);
+            },
+            ontext(text) {
+                events.push(text);
+            },
+        });
+        parser.write("<button><b>a<button id=x>b");
+        parser.resume();
+        expect(events).toEqual(["button", "b", "a", "x", "b"]);
+    });
+
     it("should keep a button inside a standalone output", () => {
         expect(tagEvents("<output><button>Next</button></output>")).toEqual([
             "<output>",

@@ -1226,6 +1226,11 @@ export default class Tokenizer {
     }
 
     write(chunk: string): void {
+        if (!this.running) {
+            // The current buffer can still contain the pending tag delimiter.
+            this.buffer += chunk;
+            return;
+        }
         this.offset += this.buffer.length;
         this.buffer = chunk;
         this.parse();
@@ -1240,6 +1245,7 @@ export default class Tokenizer {
     }
 
     resume(): void {
+        if (this.running) return;
         this.running = true;
         const { deferredOpenTag } = this;
         this.deferredOpenTag = undefined;
