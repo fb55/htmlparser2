@@ -362,6 +362,62 @@ describe("API", () => {
         ]);
     });
 
+    it("should close a button through a span after its output has closed", () => {
+        const html = "<button><output>7</output><span><button>Next</button>";
+        expect(tagEvents(html)).toEqual([
+            "<button>",
+            "<output>",
+            "</output>",
+            "<span>",
+            "</span>",
+            "</button>",
+            "<button>",
+            "</button>",
+        ]);
+    });
+
+    it("should not end a replacement document during an implied close", () => {
+        const events: string[] = [];
+        const parser = new Parser({
+            ...recordEvents(events),
+            onclosetag(name) {
+                if (name !== "output") return;
+                parser.reset();
+                events.length = 0;
+                parser.pause();
+                parser.write("new");
+            },
+        });
+        parser.end("<button><output><button>");
+        parser.write(" input");
+        parser.resume();
+        expect(events).toEqual(["text new", "text  input"]);
+        parser.end();
+        expect(events.at(-1)).toBe("end");
+    });
+
+    it("should resume the tokenizer before emitting deferred closes", () => {
+        const events: string[] = [];
+        class CustomTokenizer extends Tokenizer {
+            override resume(): void {
+                events.push("resume");
+                super.resume();
+            }
+        }
+        const parser = new Parser(
+            {
+                onclosetag(name) {
+                    events.push(name);
+                    if (name === "output") parser.pause();
+                },
+            },
+            { Tokenizer: CustomTokenizer },
+        );
+        parser.write("<button><output><button>");
+        parser.resume();
+        expect(events).toEqual(["output", "resume", "button"]);
+    });
+
     it("should keep a button inside a standalone output", () => {
         expect(tagEvents("<output><button>Next</button></output>")).toEqual([
             "<output>",

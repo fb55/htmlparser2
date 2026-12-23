@@ -213,6 +213,11 @@ export default class Tokenizer {
     private resets = 0;
     /** Indicates whether the tokenizer has been paused. */
     running = true;
+    /**
+     * Finish an opening tag paused during an implied close.
+     * @internal
+     */
+    deferredOpenTag: (() => void) | undefined;
 
     constructor(
         {
@@ -1216,6 +1221,7 @@ export default class Tokenizer {
         this.sequenceIndex = 0;
         this.running = true;
         this.finished = false;
+        this.deferredOpenTag = undefined;
         this.offset = 0;
     }
 
@@ -1235,7 +1241,10 @@ export default class Tokenizer {
 
     resume(): void {
         this.running = true;
-        if (!this.finished && this.index < this.buffer.length + this.offset) {
+        const { deferredOpenTag } = this;
+        this.deferredOpenTag = undefined;
+        deferredOpenTag?.();
+        if (!this.finished && this.shouldContinue()) {
             this.parse();
         }
     }

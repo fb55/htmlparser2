@@ -308,9 +308,8 @@ export class Parser implements Callbacks {
      * one lookup instead of a scan of every open element.
      */
     private openCounts: Map<string, number> | null = null;
-    /** Stack indices of buttons, their first open output and scope boundaries. */
+    /** Stack indices of buttons and their HTML scope boundaries. */
     private readonly buttonScope: number[] = [];
-    private pendingButtonDepth = -1;
     private readonly foreignContext: ForeignContext[];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
@@ -403,30 +402,6 @@ export class Parser implements Callbacks {
         return name;
     }
 
-    private trackButtonScope(name: string): void {
-        const scope = this.buttonScope;
-        if (
-            name === "button" ||
-            buttonScopeBoundaries.has(name) ||
-            htmlIntegrationElements.has(name) ||
-            foreignContextElements.has(name) ||
-            (name === "output" &&
-                this.stack[scope[scope.length - 1]] === "button")
-        ) {
-            scope.push(this.stack.length - 1);
-        }
-    }
-
-    private buttonWithOutput(): number {
-        const scope = this.buttonScope;
-        // An output is recorded only when the preceding entry is its button.
-        return scope.length >= 2 &&
-            this.stack[scope[scope.length - 1]] === "output" &&
-            !this.isInForeignContext()
-            ? scope[scope.length - 2]
-            : -1;
-    }
-
     private emitOpenTag(name: string) {
         this.openTagStart = this.startIndex;
         this.tagname = name;
@@ -449,21 +424,23 @@ export class Parser implements Callbacks {
         }
 
         const { resets } = this;
-        const impliesClose = this.htmlMode && openImpliesClose.get(name);
+        const impliesClose =
+            this.htmlMode &&
+            !(name === "button" && this.isInForeignContext()) &&
+            openImpliesClose.get(name);
 
         if (impliesClose) {
             if (name === "button") {
-                const depth =
-                    this.pendingButtonDepth < 0
-                        ? this.buttonWithOutput()
-                        : this.pendingButtonDepth;
-                this.pendingButtonDepth = -1;
-                while (depth >= 0 && this.stack.length > depth) {
-                    this.popElement(true);
-                    if (this.resets !== resets) return;
-                    if (!this.tokenizer.running) {
-                        this.pendingButtonDepth = depth;
-                        return;
+                const depth = this.buttonScope.at(-1);
+                if (depth !== undefined && this.stack[depth] === "button") {
+                    while (this.stack.length > depth) {
+                        this.popElement(true);
+                        if (this.resets !== resets) return;
+                        if (!this.tokenizer.running) {
+                            this.tokenizer.deferredOpenTag = () =>
+                                this.emitOpenTag(name);
+                            return;
+                        }
                     }
                 }
             }
@@ -496,8 +473,15 @@ export class Parser implements Callbacks {
             }
 
             if (this.htmlMode) {
-                if (name === "button" || this.buttonScope.length > 0) {
-                    this.trackButtonScope(name);
+                if (
+                    name === "button" ||
+                    (this.buttonScope.length > 0 &&
+                        (buttonScopeBoundaries.has(name) ||
+                            foreignContextElements.has(name) ||
+                            (this.isInForeignContext() &&
+                                htmlIntegrationElements.has(name))))
+                ) {
+                    this.buttonScope.push(this.stack.length - 1);
                 }
                 if (name === "svg") {
                     this.foreignContext.push(ForeignContext.Svg);
@@ -923,7 +907,6 @@ export class Parser implements Callbacks {
         this.stack.length = 0;
         this.openCounts = null;
         this.buttonScope.length = 0;
-        this.pendingButtonDepth = -1;
         this.startIndex = 0;
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);
@@ -973,7 +956,12 @@ export class Parser implements Callbacks {
             return;
         }
 
-        if (chunk) this.write(chunk);
+        if (chunk) {
+            const { resets } = this;
+            this.write(chunk);
+            // The callback may have started a different document.
+            if (this.resets !== resets) return;
+        }
         this.ended = true;
         this.tokenizer.end();
     }
@@ -989,13 +977,6 @@ export class Parser implements Callbacks {
      * Resumes parsing after `pause` was called.
      */
     resume(): void {
-        if (this.pendingButtonDepth >= 0) {
-            const { tokenizer } = this;
-            tokenizer.running = true;
-            this.emitOpenTag("button");
-            // Either a closing callback or the opening name can pause again.
-            if (!this.tokenizer.running) return;
-        }
         this.tokenizer.resume();
 
         while (
