@@ -78,6 +78,21 @@ const enum State {
     InEntity,
 }
 
+/**
+ * Where we are in the attributes of a closing tag. Browsers tokenize them
+ * like the attributes of an opening tag and then drop them, so a `>` in a
+ * quoted value does not end the tag.
+ */
+const enum ClosingTagAttribute {
+    BeforeName = 0,
+    InName,
+    AfterName,
+    BeforeValue,
+    InValueNq,
+    InValueDq,
+    InValueSq,
+}
+
 function isWhitespace(c: number): boolean {
     return (
         c === CharCodes.Space ||
@@ -620,14 +635,73 @@ export default class Tokenizer {
         this.cbs.onclosetag(this.sectionStart, this.index);
         this.sectionStart = -1;
         this.state = State.AfterClosingTagName;
+        this.sequenceIndex = ClosingTagAttribute.BeforeName;
         this.stateAfterClosingTagName(c);
     }
+    /**
+     * Skip the rest of a closing tag up to its `>`.
+     *
+     * Attributes are not reported, but they are tracked (in `sequenceIndex`)
+     * so that a `>` inside a quoted value does not end the tag.
+     * @param c Current character code point.
+     */
     private stateAfterClosingTagName(c: number): void {
-        // Skip everything until ">"
-        if (!(c === CharCodes.Gt || this.fastForwardTo(CharCodes.Gt))) {
+        switch (this.sequenceIndex) {
+            case ClosingTagAttribute.InValueDq:
+            case ClosingTagAttribute.InValueSq: {
+                const quote =
+                    this.sequenceIndex === ClosingTagAttribute.InValueDq
+                        ? CharCodes.DoubleQuote
+                        : CharCodes.SingleQuote;
+                if (c === quote || this.fastForwardTo(quote)) {
+                    this.sequenceIndex = ClosingTagAttribute.BeforeName;
+                }
+                return;
+            }
+            case ClosingTagAttribute.BeforeValue: {
+                if (c === CharCodes.DoubleQuote) {
+                    this.sequenceIndex = ClosingTagAttribute.InValueDq;
+                    return;
+                }
+                if (c === CharCodes.SingleQuote) {
+                    this.sequenceIndex = ClosingTagAttribute.InValueSq;
+                    return;
+                }
+                if (c !== CharCodes.Gt && !isWhitespace(c)) {
+                    this.sequenceIndex = ClosingTagAttribute.InValueNq;
+                    return;
+                }
+                break;
+            }
+            case ClosingTagAttribute.InValueNq: {
+                if (isWhitespace(c)) {
+                    this.sequenceIndex = ClosingTagAttribute.BeforeName;
+                }
+                break;
+            }
+            default: {
+                if (c === CharCodes.Slash) {
+                    this.sequenceIndex = ClosingTagAttribute.BeforeName;
+                } else if (isWhitespace(c)) {
+                    if (this.sequenceIndex === ClosingTagAttribute.InName) {
+                        this.sequenceIndex = ClosingTagAttribute.AfterName;
+                    }
+                } else if (
+                    c === CharCodes.Eq &&
+                    this.sequenceIndex !== ClosingTagAttribute.BeforeName
+                ) {
+                    this.sequenceIndex = ClosingTagAttribute.BeforeValue;
+                } else if (c !== CharCodes.Gt) {
+                    this.sequenceIndex = ClosingTagAttribute.InName;
+                }
+            }
+        }
+
+        if (c !== CharCodes.Gt) {
             return;
         }
 
+        this.sequenceIndex = 0;
         this.state = State.Text;
         this.sectionStart = this.index + 1;
     }
