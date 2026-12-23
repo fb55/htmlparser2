@@ -213,11 +213,6 @@ export default class Tokenizer {
     private resets = 0;
     /** Indicates whether the tokenizer has been paused. */
     running = true;
-    /**
-     * Finish an opening tag paused during an implied close.
-     * @internal
-     */
-    deferredOpenTag: (() => void) | undefined;
 
     constructor(
         {
@@ -595,11 +590,6 @@ export default class Tokenizer {
         }
         this.sectionStart = -1;
         this.state = State.BeforeAttributeName;
-        if (!this.running) {
-            // Process the delimiter on resume, after the open name is handled.
-            this.index--;
-            return;
-        }
         this.stateBeforeAttributeName(c);
     }
     private stateBeforeClosingTagName(c: number): void {
@@ -1221,16 +1211,10 @@ export default class Tokenizer {
         this.sequenceIndex = 0;
         this.running = true;
         this.finished = false;
-        this.deferredOpenTag = undefined;
         this.offset = 0;
     }
 
     write(chunk: string): void {
-        if (!this.running) {
-            // The current buffer can still contain the pending tag delimiter.
-            this.buffer += chunk;
-            return;
-        }
         this.offset += this.buffer.length;
         this.buffer = chunk;
         this.parse();
@@ -1245,12 +1229,8 @@ export default class Tokenizer {
     }
 
     resume(): void {
-        if (this.running) return;
         this.running = true;
-        const { deferredOpenTag } = this;
-        this.deferredOpenTag = undefined;
-        deferredOpenTag?.();
-        if (!this.finished && this.shouldContinue()) {
+        if (!this.finished && this.index < this.buffer.length + this.offset) {
             this.parse();
         }
     }

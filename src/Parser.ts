@@ -42,7 +42,6 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["h6", headingTags],
     ["select", formTags],
     ["input", formTags],
-    ["output", new Set([...formTags].filter((tag) => tag !== "button"))],
     ["button", formTags],
     ["datalist", formTags],
     ["textarea", formTags],
@@ -113,17 +112,6 @@ const voidElements = new Set([
 ]);
 
 const foreignContextElements = new Set(["math", "svg"]);
-const buttonScopeBoundaries = new Set([
-    "applet",
-    "caption",
-    "html",
-    "marquee",
-    "object",
-    "table",
-    "td",
-    "th",
-    "template",
-]);
 
 /**
  * Elements that can be used to integrate HTML content within foreign namespaces (e.g., SVG or MathML).
@@ -308,8 +296,6 @@ export class Parser implements Callbacks {
      * one lookup instead of a scan of every open element.
      */
     private openCounts: Map<string, number> | null = null;
-    /** Stack indices of buttons and their HTML scope boundaries. */
-    private readonly buttonScope: number[] = [];
     private readonly foreignContext: ForeignContext[];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
@@ -424,26 +410,9 @@ export class Parser implements Callbacks {
         }
 
         const { resets } = this;
-        const impliesClose =
-            this.htmlMode &&
-            !(name === "button" && this.isInForeignContext()) &&
-            openImpliesClose.get(name);
+        const impliesClose = this.htmlMode && openImpliesClose.get(name);
 
         if (impliesClose) {
-            if (name === "button") {
-                const depth = this.buttonScope.at(-1);
-                if (depth !== undefined && this.stack[depth] === "button") {
-                    while (this.stack.length > depth) {
-                        this.popElement(true);
-                        if (this.resets !== resets) return;
-                        if (!this.tokenizer.running) {
-                            this.tokenizer.deferredOpenTag = () =>
-                                this.emitOpenTag(name);
-                            return;
-                        }
-                    }
-                }
-            }
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&
@@ -473,16 +442,6 @@ export class Parser implements Callbacks {
             }
 
             if (this.htmlMode) {
-                if (
-                    name === "button" ||
-                    (this.buttonScope.length > 0 &&
-                        (buttonScopeBoundaries.has(name) ||
-                            foreignContextElements.has(name) ||
-                            (this.isInForeignContext() &&
-                                htmlIntegrationElements.has(name))))
-                ) {
-                    this.buttonScope.push(this.stack.length - 1);
-                }
                 if (name === "svg") {
                     this.foreignContext.push(ForeignContext.Svg);
                 } else if (name === "math") {
@@ -518,12 +477,6 @@ export class Parser implements Callbacks {
     private popElement(isImplied: boolean): void {
         // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
         const element = this.stack.pop()!;
-        if (
-            this.buttonScope.length > 0 &&
-            this.buttonScope[this.buttonScope.length - 1] === this.stack.length
-        ) {
-            this.buttonScope.pop();
-        }
         if (this.openCounts) {
             const count = this.openCounts.get(element) ?? 0;
             if (count > 1) {
@@ -906,7 +859,6 @@ export class Parser implements Callbacks {
         this.attribs = null;
         this.stack.length = 0;
         this.openCounts = null;
-        this.buttonScope.length = 0;
         this.startIndex = 0;
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);
@@ -956,12 +908,7 @@ export class Parser implements Callbacks {
             return;
         }
 
-        if (chunk) {
-            const { resets } = this;
-            this.write(chunk);
-            // The callback may have started a different document.
-            if (this.resets !== resets) return;
-        }
+        if (chunk) this.write(chunk);
         this.ended = true;
         this.tokenizer.end();
     }
@@ -977,9 +924,6 @@ export class Parser implements Callbacks {
      * Resumes parsing after `pause` was called.
      */
     resume(): void {
-        // A deferred close callback can itself call resume().
-        const { running } = this.tokenizer;
-        if (running) return;
         this.tokenizer.resume();
 
         while (

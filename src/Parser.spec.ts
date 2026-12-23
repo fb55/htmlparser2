@@ -261,189 +261,17 @@ describe("API", () => {
         ]);
     });
 
-    it("should close a button and its open output before another button", () => {
-        const html = "<button><output>7<button>Next</button>";
+    it("should keep an output element inside its option", () => {
+        const html = "<select><option>A<output>7</output><option>B</select>";
         expect(tagEvents(html)).toEqual([
-            "<button>",
+            "<select>",
+            "<option>",
             "<output>",
             "</output>",
-            "</button>",
-            "<button>",
-            "</button>",
-        ]);
-    });
-
-    it("should close descendants of an unfinished output before the next button", () => {
-        expect(tagEvents("<button><output><span>7<button>")).toEqual([
-            "<button>",
-            "<output>",
-            "<span>",
-            "</span>",
-            "</output>",
-            "</button>",
-            "<button>",
-            "</button>",
-        ]);
-    });
-
-    it.each(["svg", "math", "template"])(
-        "should not close the outer button across a <%s> boundary",
-        (root) => {
-            const html = `<button><${root}><output><button>`;
-            expect(tagEvents(html).slice(0, 4)).toEqual([
-                "<button>",
-                `<${root}>`,
-                "<output>",
-                "<button>",
-            ]);
-        },
-    );
-
-    it.each(["svg", "math"])(
-        "should not close button and output elements inside <%s>",
-        (root) => {
-            const html = `<${root}><button><output><button>`;
-            expect(tagEvents(html).slice(0, 4)).toEqual([
-                `<${root}>`,
-                "<button>",
-                "<output>",
-                "<button>",
-            ]);
-        },
-    );
-
-    it("should wait for resume when closing an output pauses the parser", () => {
-        const events: string[] = [];
-        const handler = recordEvents(events);
-        const parser = new Parser({
-            ...handler,
-            onclosetag(name, implied) {
-                handler.onclosetag?.(name, implied);
-                if (name === "output") parser.pause();
-            },
-        });
-        parser.write("<button><output>");
-        events.length = 0;
-        parser.end("<button>Next");
-        expect(events).toEqual(["closetag output true"]);
-        parser.resume();
-        expect(events).toEqual([
-            "closetag output true",
-            "closetag button true",
-            "opentagname button",
-            "opentag button {}",
-            "text Next",
-            "closetag button true",
-            "end",
-        ]);
-    });
-
-    it("should respect a second pause in the resumed button name callback", () => {
-        const events: string[] = [];
-        const handler = recordEvents(events);
-        const parser = new Parser({
-            ...handler,
-            onclosetag(name) {
-                if (name === "output") parser.pause();
-            },
-            onopentagname(name) {
-                if (name === "button" && events.length > 0) parser.pause();
-            },
-        });
-        parser.end("<button><output><button>Next");
-        const before = [...events];
-        parser.resume();
-        expect(events).toEqual(before);
-        parser.resume();
-        expect(events.slice(before.length)).toEqual([
-            "opentag button {}",
-            "text Next",
-            "end",
-        ]);
-    });
-
-    it("should close a button through a span after its output has closed", () => {
-        const html = "<button><output>7</output><span><button>Next</button>";
-        expect(tagEvents(html)).toEqual([
-            "<button>",
-            "<output>",
-            "</output>",
-            "<span>",
-            "</span>",
-            "</button>",
-            "<button>",
-            "</button>",
-        ]);
-    });
-
-    it("should not end a replacement document during an implied close", () => {
-        const events: string[] = [];
-        const parser = new Parser({
-            ...recordEvents(events),
-            onclosetag(name) {
-                if (name !== "output") return;
-                parser.reset();
-                events.length = 0;
-                parser.pause();
-                parser.write("new");
-            },
-        });
-        parser.end("<button><output><button>");
-        parser.write(" input");
-        parser.resume();
-        expect(events).toEqual(["text new", "text  input"]);
-        parser.end();
-        expect(events.at(-1)).toBe("end");
-    });
-
-    it("should resume the tokenizer before emitting deferred closes", () => {
-        const events: string[] = [];
-        class CustomTokenizer extends Tokenizer {
-            override resume(): void {
-                events.push("resume");
-                super.resume();
-            }
-        }
-        const parser = new Parser(
-            {
-                onclosetag(name) {
-                    events.push(name);
-                    if (name === "output") parser.pause();
-                },
-            },
-            { Tokenizer: CustomTokenizer },
-        );
-        parser.write("<button><output><button>");
-        parser.resume();
-        expect(events).toEqual(["output", "resume", "button"]);
-    });
-
-    it("should ignore a nested resume while replaying an opening button", () => {
-        const events: string[] = [];
-        const parser = new Parser({
-            onclosetag(name, implied) {
-                if (!implied) return;
-                if (name === "b") parser.pause();
-                else if (name === "button") parser.resume();
-            },
-            onopentag(name, attributes) {
-                events.push("id" in attributes ? attributes["id"] : name);
-            },
-            ontext(text) {
-                events.push(text);
-            },
-        });
-        parser.write("<button><b>a<button id=x>b");
-        parser.resume();
-        expect(events).toEqual(["button", "b", "a", "x", "b"]);
-    });
-
-    it("should keep a button inside a standalone output", () => {
-        expect(tagEvents("<output><button>Next</button></output>")).toEqual([
-            "<output>",
-            "<button>",
-            "</button>",
-            "</output>",
+            "</option>",
+            "<option>",
+            "</option>",
+            "</select>",
         ]);
     });
 
@@ -602,16 +430,6 @@ describe("API", () => {
             expect(reads).toBeLessThan(depth * 10);
         },
     );
-
-    it("should skip ancestors outside the current button scope", () => {
-        const depth = 100;
-        const parser = new Parser({});
-        parser.write(`<button><output><template>${"<div>".repeat(depth)}`);
-        const reads = countArrayReads(parser, "stack", () =>
-            parser.write("<button></button>".repeat(depth)),
-        );
-        expect(reads).toBeLessThan(depth * 10);
-    });
 
     it("should do linear work on the foreign context stack", () => {
         const depth = 500;
