@@ -375,10 +375,19 @@ export default class Tokenizer {
      * @returns Whether the character was found.
      */
     private fastForwardTo(c: number): boolean {
-        while (++this.index < this.buffer.length + this.offset) {
-            if (this.buffer.charCodeAt(this.index - this.offset) === c) {
-                return true;
-            }
+        if (this.buffer.charCodeAt(this.index - this.offset + 1) === c) {
+            this.index++;
+            return true;
+        }
+
+        const found = this.buffer.indexOf(
+            String.fromCharCode(c),
+            this.index - this.offset + 2,
+        );
+
+        if (found !== -1) {
+            this.index = found + this.offset;
+            return true;
         }
 
         /*

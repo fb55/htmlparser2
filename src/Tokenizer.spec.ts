@@ -288,6 +288,24 @@ describe("Tokenizer", () => {
         expect(tokenize("<!DOCTYPEhtml>")).toMatchSnapshot();
     });
 
+    it("should report positions in a script body split across writes", () => {
+        expect(
+            tokenize((tokenizer) => {
+                tokenizer.write("<script>ab");
+                tokenizer.write("cd</script >e");
+                tokenizer.end();
+            }),
+        ).toEqual([
+            ["onopentagname", 1, 7],
+            ["onopentagend", 7],
+            ["ontext", 8, 10],
+            ["ontext", 10, 12],
+            ["onclosetag", 14, 20],
+            ["ontext", 22, 23],
+            ["onend"],
+        ]);
+    });
+
     it("should not treat <!-->  as a complete comment in xmlMode", () => {
         expect(
             tokenize(
