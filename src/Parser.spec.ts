@@ -292,6 +292,48 @@ describe("API", () => {
         ]);
     });
 
+    it("should keep <hr> inside an <option> outside a <select>", () => {
+        expect(tagEvents("<select></select><datalist><option>B<hr>")).toEqual([
+            "<select>",
+            "</select>",
+            "<datalist>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "</datalist>",
+        ]);
+    });
+
+    it("should close <option> for <hr> only directly in a <select>", () => {
+        expect(
+            tagEvents(
+                "<select><template><option>A<hr><optgroup><option>B<hr></optgroup><select><option>C<hr></select></template></select>",
+            ),
+        ).toEqual([
+            "<select>",
+            "<template>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "<optgroup>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "</optgroup>",
+            "<select>",
+            "<option>",
+            "</option>",
+            "<hr>",
+            "</hr>",
+            "</select>",
+            "</template>",
+            "</select>",
+        ]);
+    });
+
     it.each(["svg", "math"])(
         "should keep a nested <colgroup> nested inside <%s>",
         (root) => {
