@@ -11,6 +11,19 @@ const formTags = new Set([
     "datalist",
     "textarea",
 ]);
+/*
+ * A `<button>` closes the same form elements, except `<select>`: with
+ * customizable select, a button (holding `<selectedcontent>`) is a valid
+ * child of a select and must not close it.
+ */
+const buttonCloses = new Set([
+    "input",
+    "option",
+    "optgroup",
+    "button",
+    "datalist",
+    "textarea",
+]);
 const pTag = new Set(["p"]);
 const headingTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
 const tableSectionTags = new Set([
@@ -43,7 +56,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["select", formTags],
     ["input", formTags],
     ["output", formTags],
-    ["button", formTags],
+    ["button", buttonCloses],
     ["datalist", formTags],
     ["textarea", formTags],
     ["option", new Set(["option"])],
