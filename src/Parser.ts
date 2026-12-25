@@ -21,15 +21,16 @@ const tableSectionTags = new Set([
     "tr",
     "td",
     "th",
+    "p",
 ]);
 const ddtTags = new Set(["dd", "dt", "p"]);
 const rtpTags = new Set(["rt", "rp"]);
 
 const openImpliesClose = new Map<string, Set<string>>([
     ["colgroup", new Set(["colgroup"])],
-    ["tr", new Set(["colgroup", "tr", "th", "td"])],
-    ["th", new Set(["th", "td"])],
-    ["td", new Set(["thead", "th", "td"])],
+    ["tr", new Set(["colgroup", "tr", "th", "td", "p"])],
+    ["th", new Set(["th", "td", "p"])],
+    ["td", new Set(["thead", "th", "td", "p"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
     ["li", new Set(["li", "p"])],

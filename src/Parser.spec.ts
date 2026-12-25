@@ -376,6 +376,90 @@ describe("API", () => {
         },
     );
 
+    it.each(["td", "th"])(
+        "should implicitly close a <p> in a cell when <%s> opens",
+        (name) => {
+            expect(tagEvents(`<table><tr><td><p>a<${name}>b</table>`)).toEqual([
+                "<table>",
+                "<tr>",
+                "<td>",
+                "<p>",
+                "</p>",
+                "</td>",
+                `<${name}>`,
+                `</${name}>`,
+                "</tr>",
+                "</table>",
+            ]);
+        },
+    );
+
+    it("should implicitly close a <p> in a cell when <tr> opens", () => {
+        expect(tagEvents("<table><tr><td><p>a<tr></table>")).toEqual([
+            "<table>",
+            "<tr>",
+            "<td>",
+            "<p>",
+            "</p>",
+            "</td>",
+            "</tr>",
+            "<tr>",
+            "</tr>",
+            "</table>",
+        ]);
+    });
+
+    it.each(["thead", "tbody", "tfoot"])(
+        "should implicitly close a <p> in a cell when <%s> opens",
+        (name) => {
+            expect(
+                tagEvents(`<table><tbody><tr><td><p>a<${name}></table>`),
+            ).toEqual([
+                "<table>",
+                "<tbody>",
+                "<tr>",
+                "<td>",
+                "<p>",
+                "</p>",
+                "</td>",
+                "</tr>",
+                "</tbody>",
+                `<${name}>`,
+                `</${name}>`,
+                "</table>",
+            ]);
+        },
+    );
+
+    it("should not close the <p> of an outer cell for a nested table", () => {
+        expect(
+            tagEvents(
+                "<table><tr><td><p><object><table><tr><td><p>a<td></table></object></table>",
+            ),
+        ).toEqual([
+            "<table>",
+            "<tr>",
+            "<td>",
+            "<p>",
+            "<object>",
+            "<table>",
+            "<tr>",
+            "<td>",
+            "<p>",
+            "</p>",
+            "</td>",
+            "<td>",
+            "</td>",
+            "</tr>",
+            "</table>",
+            "</object>",
+            "</p>",
+            "</td>",
+            "</tr>",
+            "</table>",
+        ]);
+    });
+
     it("should implicitly close table sections when another section opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
