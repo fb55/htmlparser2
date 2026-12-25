@@ -296,6 +296,27 @@ export class Parser implements Callbacks {
     private openTagStart = 0;
 
     private tagname = "";
+    /**
+     * Whether the pending start tag (`tagname`) has been pushed onto
+     * `stack`. It is not pushed yet while implied closes fire, so a
+     * same-named ancestor must not be mistaken for the pending tag.
+     */
+    private pendingTagPushed = false;
+    /**
+     * Whether a callback for the pending start tag (`onopentagname` or
+     * `onattribute`) is currently running. Such a callback runs before
+     * it is known whether the start tag token will complete, so an
+     * `end()` from one defers `onend` (see `deferredEnd`).
+     */
+    private inStartTagCallback = false;
+    /**
+     * Whether `onend` was deferred because the parser was ended from a
+     * start-tag callback. It is flushed once the pending token completes
+     * (`endOpenTag`, so the tag is closed after its `onopentag`) or the
+     * input runs out first (`write`/`resume` returning, so the unfinished
+     * tag is dropped like one left unfinished at EOF).
+     */
+    private deferredEnd = false;
     private attribname = "";
     private attribvalue = "";
     private attribs: null | { [key: string]: string } = null;
@@ -321,6 +342,24 @@ export class Parser implements Callbacks {
     private writeIndex = 0;
     /** Indicates whether the parser has finished running / `.end` has been called. */
     private ended = false;
+    /**
+     * How many times EOF has actually been emitted (`emitEnd` ran).
+     * This lags `ended` while input queued behind a `pause()` is still
+     * draining: that input is parsed normally, so only an emitted end
+     * suppresses synthesizing implicit elements for buffered close
+     * tags. A count, like `resets`, so a callback emitting EOF can be
+     * detected by comparison.
+     */
+    private endsEmitted = 0;
+    /**
+     * Start index of the `</br>` token whose synthetic `br` is being
+     * emitted, or -1. A callback that pauses, ends and resumes
+     * re-enters `onclosetag` for the same token before the tokenizer
+     * has advanced past it; that re-entrant call must not synthesize
+     * it again. A distinct token drained by the same resume has a
+     * different start index and is synthesized normally.
+     */
+    private synthesizingBrAt = -1;
     /** Counts `reset()` calls, so a callback's reset can be detected. */
     private resets = 0;
     /** The start index of the last event. */
@@ -401,6 +440,7 @@ export class Parser implements Callbacks {
     private emitOpenTag(name: string) {
         this.openTagStart = this.startIndex;
         this.tagname = name;
+        this.pendingTagPushed = false;
 
         /*
          * The spec ignores a second <form> when one is already open.
@@ -445,6 +485,7 @@ export class Parser implements Callbacks {
         }
         if (!this.isVoidElement(name)) {
             this.stack.push(name);
+            this.pendingTagPushed = true;
             if (this.openCounts) {
                 this.openCounts.set(name, (this.openCounts.get(name) ?? 0) + 1);
             } else if (this.stack.length > STACK_SCAN_LIMIT) {
@@ -467,30 +508,53 @@ export class Parser implements Callbacks {
                 }
             }
         }
-        this.cbs.onopentagname?.(name);
+        const wasInStartTagCallback = this.inStartTagCallback;
+        this.inStartTagCallback = true;
+        try {
+            this.cbs.onopentagname?.(name);
+        } finally {
+            this.inStartTagCallback = wasInStartTagCallback;
+        }
         if (this.cbs.onopentag && this.resets === resets) this.attribs = {};
     }
 
     private endOpenTag(isImplied: boolean) {
         this.startIndex = this.openTagStart;
 
-        if (this.attribs) {
-            this.cbs.onopentag?.(this.tagname, this.attribs, isImplied);
-            this.attribs = null;
-        }
-        if (this.cbs.onclosetag && this.isVoidElement(this.tagname)) {
-            this.cbs.onclosetag(this.tagname, true);
-        }
-
+        /*
+         * The tag token is complete at this point. Clear `tagname` before
+         * invoking callbacks so that a callback ending the parser does not
+         * make `onend` mistake this tag for one left unfinished at EOF.
+         */
+        const name = this.tagname;
         this.tagname = "";
+        this.pendingTagPushed = false;
+        const { resets } = this;
+
+        if (this.attribs) {
+            this.cbs.onopentag?.(name, this.attribs, isImplied);
+            // A callback may have reset the parser and started a new tag.
+            if (this.resets === resets) this.attribs = null;
+        }
+        if (
+            this.resets === resets &&
+            this.cbs.onclosetag &&
+            this.isVoidElement(name)
+        ) {
+            this.cbs.onclosetag(name, true);
+        }
+        // The token completed, so a deferred end can close the tag now.
+        if (this.resets === resets) this.flushDeferredEnd();
     }
 
     /**
      * Pop the top element off the stack, emit a close event, and maintain
      * the open-name counts and the foreign context stack.
      * @param isImplied Whether this close is implied (not from an explicit end tag).
+     * @param shouldEmitClose Whether to emit the close event. `false` drops an
+     * unfinished start tag at EOF without an event.
      */
-    private popElement(isImplied: boolean): void {
+    private popElement(isImplied: boolean, shouldEmitClose = true): void {
         // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
         const element = this.stack.pop()!;
         if (this.openCounts) {
@@ -508,17 +572,84 @@ export class Parser implements Callbacks {
         ) {
             this.foreignContext.pop();
         }
-        this.cbs.onclosetag?.(element, isImplied);
+        if (shouldEmitClose) this.cbs.onclosetag?.(element, isImplied);
     }
 
     private closeCurrentTag(isOpenImplied: boolean) {
         const name = this.tagname;
+        const { resets } = this;
         this.endOpenTag(isOpenImplied);
 
-        // Self-closing tags will be on the top of the stack
-        if (this.stack[this.stack.length - 1] === name) {
+        /*
+         * Self-closing tags will be on the top of the stack, unless a
+         * callback ended the parser and `onend` already closed (and
+         * popped) it, or reset the parser.
+         */
+        if (
+            this.resets === resets &&
+            this.stack[this.stack.length - 1] === name
+        ) {
             this.popElement(!isOpenImplied);
         }
+    }
+
+    /** Flush an `onend` deferred by a start-tag callback, if any. */
+    private flushDeferredEnd(): void {
+        /*
+         * Still inside the callback, completion is not known yet; a
+         * pause holds the end until `resume`.
+         */
+        if (
+            !this.deferredEnd ||
+            this.inStartTagCallback ||
+            !this.tokenizer.running
+        ) {
+            return;
+        }
+        this.deferredEnd = false;
+        this.emitEnd();
+    }
+
+    private emitEnd(): void {
+        // A trailing callback can reset or pause the parser before cleanup.
+        if (this.ended && this.tokenizer.running && this.writeIndex > 1) {
+            // Keep the current tokenizer chunk and any chunks queued for resume().
+            const released = this.buffers.splice(0, this.writeIndex - 1);
+            for (const chunk of released) {
+                this.bufferOffset += chunk.length;
+            }
+            this.writeIndex = 1;
+        }
+        this.endsEmitted++;
+        // Set the end index for all remaining tags
+        this.endIndex = this.startIndex;
+        const { resets } = this;
+        /*
+         * Close (and pop) every remaining element, so that a callback
+         * that ended the parser re-entrantly does not close an element
+         * a second time when it returns.
+         */
+        while (this.stack.length > 0) {
+            // A callback may have reset the parser.
+            if (this.resets !== resets) break;
+            /*
+             * A start tag that never finished (EOF inside the tag, e.g.
+             * in a quoted attribute value) is already on the stack, but
+             * its `onopentag` never fired. Don't emit a close event for
+             * it; the unfinished tag is dropped, as at EOF in a tag in
+             * the HTML spec. Only a pending tag that was actually pushed
+             * can be that entry: while implied closes fire it is not on
+             * the stack yet, so a same-named ancestor is still closed.
+             * Void elements are never pushed, so a pending void tag must
+             * not suppress its parent's close.
+             */
+            const shouldDropPending =
+                this.pendingTagPushed &&
+                this.stack[this.stack.length - 1] === this.tagname;
+            if (shouldDropPending) this.pendingTagPushed = false;
+            this.popElement(true, !shouldDropPending);
+        }
+        this.cbs.onend?.();
     }
 
     private getInstructionName(value: string) {
@@ -645,10 +776,11 @@ export class Parser implements Callbacks {
      */
     onopentagend(endIndex: number): void {
         this.endIndex = endIndex;
+        const { resets } = this;
         this.endOpenTag(false);
 
-        // Set `startIndex` for next node
-        this.startIndex = endIndex + 1;
+        // Set `startIndex` for next node, unless a callback reset the parser.
+        if (this.resets === resets) this.startIndex = endIndex + 1;
     }
 
     /**
@@ -659,6 +791,7 @@ export class Parser implements Callbacks {
     onclosetag(start: number, endIndex: number): void {
         this.endIndex = endIndex;
         const name = this.readTagName(start, endIndex);
+        const { resets, endsEmitted } = this;
 
         if (!this.isVoidElement(name)) {
             const pos =
@@ -667,24 +800,56 @@ export class Parser implements Callbacks {
                     : this.stack.lastIndexOf(name);
             if (pos !== -1) {
                 // A callback may have reset the stack.
-                while (this.stack.length > pos + 1) {
+                while (this.resets === resets && this.stack.length > pos + 1) {
                     this.popElement(true);
                 }
-                if (this.stack.length === pos + 1) this.popElement(false);
-            } else if (this.htmlMode && name === "p") {
-                // Implicit open before close
+                if (this.resets === resets && this.stack.length === pos + 1) {
+                    this.popElement(false);
+                }
+            } else if (this.htmlMode && name === "p" && endsEmitted === 0) {
+                /*
+                 * Implicit open before close. Not once EOF has been
+                 * emitted (a reentrant `end()` already popped the
+                 * matching element, so a buffered `</p>` must not
+                 * synthesize a new one after `onend`); input still
+                 * draining after a pause has not reached EOF yet.
+                 */
                 this.emitOpenTag("p");
-                this.closeCurrentTag(true);
+                if (this.resets === resets) this.closeCurrentTag(true);
             }
-        } else if (this.htmlMode && name === "br") {
+        } else if (
+            this.htmlMode &&
+            name === "br" &&
+            endsEmitted === 0 &&
+            this.synthesizingBrAt !== start
+        ) {
             // We can't use `emitOpenTag` for implicit open, as `br` would be implicitly closed.
-            this.cbs.onopentagname?.("br");
-            this.cbs.onopentag?.("br", {}, true);
-            this.cbs.onclosetag?.("br", false);
+            const { synthesizingBrAt } = this;
+            this.synthesizingBrAt = start;
+            try {
+                this.cbs.onopentagname?.("br");
+                // A callback may have ended (and emitted EOF) or reset.
+                if (
+                    this.resets === resets &&
+                    this.endsEmitted === endsEmitted
+                ) {
+                    this.cbs.onopentag?.("br", {}, true);
+                }
+                if (
+                    this.resets === resets &&
+                    this.endsEmitted === endsEmitted
+                ) {
+                    this.cbs.onclosetag?.("br", false);
+                }
+            } finally {
+                if (this.resets === resets) {
+                    this.synthesizingBrAt = synthesizingBrAt;
+                }
+            }
         }
 
-        // Set `startIndex` for next node
-        this.startIndex = endIndex + 1;
+        // Set `startIndex` for next node, unless a callback reset the parser.
+        if (this.resets === resets) this.startIndex = endIndex + 1;
     }
 
     /**
@@ -694,10 +859,11 @@ export class Parser implements Callbacks {
     onselfclosingtag(endIndex: number): void {
         this.endIndex = endIndex;
         if (this.recognizeSelfClosing || this.isInForeignContext()) {
+            const { resets } = this;
             this.closeCurrentTag(false);
 
-            // Set `startIndex` for next node
-            this.startIndex = endIndex + 1;
+            // Set `startIndex` for next node, unless a callback reset the parser.
+            if (this.resets === resets) this.startIndex = endIndex + 1;
         } else {
             // Ignore the fact that the tag is self-closing.
             this.onopentagend(endIndex);
@@ -743,17 +909,23 @@ export class Parser implements Callbacks {
     onattribend(quote: QuoteType, endIndex: number): void {
         this.endIndex = endIndex;
 
-        this.cbs.onattribute?.(
-            this.attribname,
-            this.attribvalue,
-            quote === QuoteType.Double
-                ? '"'
-                : quote === QuoteType.Single
-                  ? "'"
-                  : quote === QuoteType.NoValue
-                    ? undefined
-                    : null,
-        );
+        const wasInStartTagCallback = this.inStartTagCallback;
+        this.inStartTagCallback = true;
+        try {
+            this.cbs.onattribute?.(
+                this.attribname,
+                this.attribvalue,
+                quote === QuoteType.Double
+                    ? '"'
+                    : quote === QuoteType.Single
+                      ? "'"
+                      : quote === QuoteType.NoValue
+                        ? undefined
+                        : null,
+            );
+        } finally {
+            this.inStartTagCallback = wasInStartTagCallback;
+        }
 
         if (this.attribs && !Object.hasOwn(this.attribs, this.attribname)) {
             if (this.attribname === "__proto__") {
@@ -857,26 +1029,17 @@ export class Parser implements Callbacks {
 
     /** @internal */
     onend(): void {
-        // A trailing callback can reset or pause the parser before cleanup.
-        if (this.ended && this.tokenizer.running && this.writeIndex > 1) {
-            // Keep the current tokenizer chunk and any chunks queued for resume().
-            const released = this.buffers.splice(0, this.writeIndex - 1);
-            for (const chunk of released) {
-                this.bufferOffset += chunk.length;
-            }
-            this.writeIndex = 1;
+        /*
+         * Ended from a start-tag callback (`onopentagname`/
+         * `onattribute`): whether the pending token completes is not
+         * known yet, so defer until it does (`endOpenTag`) or the input
+         * runs out (`write`/`resume` returning).
+         */
+        if (this.inStartTagCallback) {
+            this.deferredEnd = true;
+            return;
         }
-
-        if (this.cbs.onclosetag) {
-            // Set the end index for all remaining tags
-            this.endIndex = this.startIndex;
-            for (let index = this.stack.length - 1; index >= 0; index--) {
-                // A callback may have reset the parser.
-                if (index >= this.stack.length) break;
-                this.cbs.onclosetag(this.stack[index], true);
-            }
-        }
-        this.cbs.onend?.();
+        this.emitEnd();
     }
 
     /**
@@ -887,6 +1050,9 @@ export class Parser implements Callbacks {
         this.cbs.onreset?.();
         this.tokenizer.reset();
         this.tagname = "";
+        this.pendingTagPushed = false;
+        this.inStartTagCallback = false;
+        this.deferredEnd = false;
         this.attribname = "";
         this.attribvalue = "";
         this.attribs = null;
@@ -901,6 +1067,8 @@ export class Parser implements Callbacks {
         this.bufferOffset = 0;
         this.writeIndex = 0;
         this.ended = false;
+        this.endsEmitted = 0;
+        this.synthesizingBrAt = -1;
     }
 
     /**
@@ -928,6 +1096,13 @@ export class Parser implements Callbacks {
             // Count the chunk first, as a callback may call `reset()`.
             this.writeIndex++;
             this.tokenizer.write(chunk);
+            /*
+             * A start-tag callback may have ended the parser and
+             * deferred `onend`; the input has now run out without the
+             * pending token completing, so flush it (dropping the
+             * unfinished tag). A pause holds it until `resume`.
+             */
+            this.flushDeferredEnd();
         }
     }
 
@@ -967,5 +1142,7 @@ export class Parser implements Callbacks {
         }
 
         if (this.ended) this.tokenizer.end();
+        // Flush an end deferred by a start-tag callback that also paused.
+        this.flushDeferredEnd();
     }
 }
