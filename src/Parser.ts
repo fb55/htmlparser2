@@ -66,7 +66,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["form", pTag],
     ["header", pTag],
     ["hgroup", pTag],
-    ["hr", pTag],
+    ["hr", new Set(["p", "option", "optgroup"])],
     ["listing", pTag],
     ["main", pTag],
     ["menu", pTag],
@@ -430,7 +430,13 @@ export class Parser implements Callbacks {
                 !(
                     this.stack[this.stack.length - 1] === "colgroup" &&
                     this.isInForeignContext()
-                )
+                ) &&
+                // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
+                (name !== "hr" ||
+                    this.stack[this.stack.length - 1] === "p" ||
+                    this.stack[this.stack.length - 2] === "select" ||
+                    (this.stack[this.stack.length - 2] === "optgroup" &&
+                        this.stack[this.stack.length - 3] === "select"))
             ) {
                 this.popElement(true);
                 // A callback may have reset the parser.
