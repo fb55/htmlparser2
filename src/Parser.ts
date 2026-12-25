@@ -14,6 +14,7 @@ const formTags = new Set([
 const pTag = new Set(["p"]);
 const headingTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
 const tableSectionTags = new Set([
+    "caption",
     "colgroup",
     "thead",
     "tbody",
@@ -26,10 +27,12 @@ const ddtTags = new Set(["dd", "dt", "p"]);
 const rtpTags = new Set(["rt", "rp"]);
 
 const openImpliesClose = new Map<string, Set<string>>([
-    ["colgroup", new Set(["colgroup"])],
-    ["tr", new Set(["colgroup", "tr", "th", "td"])],
-    ["th", new Set(["th", "td"])],
-    ["td", new Set(["thead", "th", "td"])],
+    ["caption", tableSectionTags],
+    ["col", new Set(["caption"])],
+    ["colgroup", new Set(["caption", "colgroup"])],
+    ["tr", new Set(["caption", "colgroup", "tr", "th", "td"])],
+    ["th", new Set(["caption", "colgroup", "th", "td"])],
+    ["td", new Set(["caption", "colgroup", "thead", "th", "td"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
     ["li", new Set(["li", "p"])],
@@ -423,12 +426,55 @@ export class Parser implements Callbacks {
         const impliesClose = this.htmlMode && openImpliesClose.get(name);
 
         if (impliesClose) {
+            /*
+             * Table content also closes a `caption` that has open children
+             * (eg. `<caption><span>cap<tbody>`): pop through the children
+             * until the caption itself is closed. A nested `table` or
+             * `template` starts its own caption scope, so the scan stops
+             * there; so does a foreign element or an HTML integration
+             * point inside one, as a caption outside it is not in scope.
+             * The `openCounts` check keeps the scan from running on every
+             * table opener when no caption is open at all.
+             */
+            if (
+                impliesClose.has("caption") &&
+                !this.isInForeignContext() &&
+                (!this.openCounts || this.openCounts.has("caption"))
+            ) {
+                const isInForeign = this.foreignContext.some(
+                    (context) => context !== ForeignContext.None,
+                );
+                for (let index = this.stack.length - 1; index >= 0; index--) {
+                    const open = this.stack[index];
+                    if (open === "table" || open === "template") break;
+                    if (
+                        isInForeign &&
+                        (foreignContextElements.has(open) ||
+                            htmlIntegrationElements.has(open))
+                    ) {
+                        break;
+                    }
+                    if (open === "caption") {
+                        while (this.stack.length > index) {
+                            this.popElement(true);
+                            // A callback may have reset the parser.
+                            if (this.resets !== resets) return;
+                        }
+                        break;
+                    }
+                }
+            }
+
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&
-                // The HTML table rule doesn't apply to an SVG or MathML `colgroup`.
+                /*
+                 * The HTML table rules don't apply to an SVG or MathML
+                 * `caption` or `colgroup`.
+                 */
                 !(
-                    this.stack[this.stack.length - 1] === "colgroup" &&
+                    (this.stack[this.stack.length - 1] === "caption" ||
+                        this.stack[this.stack.length - 1] === "colgroup") &&
                     this.isInForeignContext()
                 )
             ) {
