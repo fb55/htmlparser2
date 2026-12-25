@@ -851,6 +851,16 @@ export class Parser implements Callbacks {
 
     /** @internal */
     onend(): void {
+        // A trailing callback can reset or pause the parser before cleanup.
+        if (this.ended && this.tokenizer.running && this.writeIndex > 1) {
+            // Keep the current tokenizer chunk and any chunks queued for resume().
+            const released = this.buffers.splice(0, this.writeIndex - 1);
+            for (const chunk of released) {
+                this.bufferOffset += chunk.length;
+            }
+            this.writeIndex = 1;
+        }
+
         if (this.cbs.onclosetag) {
             // Set the end index for all remaining tags
             this.endIndex = this.startIndex;
