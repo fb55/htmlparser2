@@ -14,6 +14,31 @@ const formTags = new Set([
 const pTag = new Set(["p"]);
 const headingTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
 const headingEndTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+/*
+ * Elements that bound the scope a heading end tag searches, from the HTML
+ * spec's "has an element in scope" list, plus the foreign elements and
+ * HTML integration points a heading cannot be closed across.
+ */
+const headingScopeBoundaries = new Set([
+    "applet",
+    "caption",
+    "html",
+    "table",
+    "td",
+    "th",
+    "marquee",
+    "object",
+    "template",
+    "svg",
+    "math",
+    "foreignObject",
+    "annotation-xml",
+    "mi",
+    "mo",
+    "mn",
+    "ms",
+    "mtext",
+]);
 const tableSectionTags = new Set([
     "colgroup",
     "thead",
@@ -307,6 +332,8 @@ export class Parser implements Callbacks {
      * one lookup instead of a scan of every open element.
      */
     private openCounts: Map<string, number> | null = null;
+    /** How many h1-h6 elements `stack` holds, so stray heading end tags need no scan. */
+    private openHeadings = 0;
     private readonly foreignContext: ForeignContext[];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
@@ -446,6 +473,7 @@ export class Parser implements Callbacks {
         }
         if (!this.isVoidElement(name)) {
             this.stack.push(name);
+            if (headingEndTags.has(name)) this.openHeadings++;
             if (this.openCounts) {
                 this.openCounts.set(name, (this.openCounts.get(name) ?? 0) + 1);
             } else if (this.stack.length > STACK_SCAN_LIMIT) {
@@ -494,6 +522,7 @@ export class Parser implements Callbacks {
     private popElement(isImplied: boolean): void {
         // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
         const element = this.stack.pop()!;
+        if (headingEndTags.has(element)) this.openHeadings--;
         if (this.openCounts) {
             const count = this.openCounts.get(element) ?? 0;
             if (count > 1) {
@@ -679,19 +708,29 @@ export class Parser implements Callbacks {
             } else if (
                 this.htmlMode &&
                 headingEndTags.has(name) &&
+                this.openHeadings > 0 &&
                 !this.isInForeignContext()
             ) {
                 /*
-                 * An h1-h6 end tag closes any open heading, even if the
-                 * names do not match.
+                 * An h1-h6 end tag closes any heading in scope, even if
+                 * the names do not match.
                  * https://html.spec.whatwg.org/multipage/syntax.html#parsing-main-inbody
                  */
+                const { resets } = this;
                 for (let index = this.stack.length - 1; index >= 0; index--) {
+                    if (headingScopeBoundaries.has(this.stack[index])) break;
                     if (!headingEndTags.has(this.stack[index])) continue;
-                    while (this.stack.length > index + 1) {
+                    // A callback may have reset the parser.
+                    while (
+                        this.resets === resets &&
+                        this.stack.length > index + 1
+                    ) {
                         this.popElement(true);
                     }
-                    if (this.stack.length === index + 1) {
+                    if (
+                        this.resets === resets &&
+                        this.stack.length === index + 1
+                    ) {
                         this.popElement(false);
                     }
                     break;
@@ -913,6 +952,7 @@ export class Parser implements Callbacks {
         this.attribs = null;
         this.stack.length = 0;
         this.openCounts = null;
+        this.openHeadings = 0;
         this.startIndex = 0;
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);

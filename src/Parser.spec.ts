@@ -438,6 +438,53 @@ describe("API", () => {
         ]);
         // Without an open heading, the end tag is ignored.
         expect(tagEvents("<div>text</h2></div>")).toEqual(["<div>", "</div>"]);
+        /*
+         * A heading outside the current scope is not closed: the end tag
+         * must not pop a table cell or cross into foreign content.
+         */
+        expect(
+            tagEvents(
+                "<h1><table><tr><td>x</h2>y</td></tr></table><span>z</span>",
+            ),
+        ).toEqual([
+            "<h1>",
+            "<table>",
+            "<tr>",
+            "<td>",
+            "</td>",
+            "</tr>",
+            "</table>",
+            "<span>",
+            "</span>",
+            "</h1>",
+        ]);
+        expect(
+            tagEvents(
+                "<h1><svg><foreignObject><div>x</h2>y</div></foreignObject></svg><span>z</span>",
+            ),
+        ).toEqual([
+            "<h1>",
+            "<svg>",
+            "<foreignObject>",
+            "<div>",
+            "</div>",
+            "</foreignObject>",
+            "</svg>",
+            "<span>",
+            "</span>",
+            "</h1>",
+        ]);
+        // A heading inside an HTML integration point is in scope.
+        expect(
+            tagEvents("<svg><foreignObject><h1>x</h2>y</foreignObject></svg>"),
+        ).toEqual([
+            "<svg>",
+            "<foreignObject>",
+            "<h1>",
+            "</h1>",
+            "</foreignObject>",
+            "</svg>",
+        ]);
     });
 
     it("should close an open <p> when <listing> starts", () => {
@@ -534,6 +581,7 @@ describe("API", () => {
 
     it.each([
         ["end tags nobody opened", "<div>", "</span>"],
+        ["stray heading end tags", "<div>", "</h1>"],
         ["repeated form tags", "<div>", "<form>"],
         ["SVG-cased names in an integration point", "<div>", "<clippath>"],
     ])("should do linear stack work for %s", (_, open, next) => {
