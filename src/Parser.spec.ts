@@ -413,6 +413,33 @@ describe("API", () => {
         expect(pClose).toBeLessThan(hgroupOpen);
     });
 
+    it("should close an open heading when a different heading end tag appears", () => {
+        /*
+         * The HTML spec closes any open heading for an h1-h6 end tag,
+         * even if the names do not match.
+         */
+        expect(tagEvents("<h1>title</h2><p>after")).toEqual([
+            "<h1>",
+            "</h1>",
+            "<p>",
+            "</p>",
+        ]);
+        expect(
+            tagEvents("<div><h3>title<span>inner</h1><p>after</div>"),
+        ).toEqual([
+            "<div>",
+            "<h3>",
+            "<span>",
+            "</span>",
+            "</h3>",
+            "<p>",
+            "</p>",
+            "</div>",
+        ]);
+        // Without an open heading, the end tag is ignored.
+        expect(tagEvents("<div>text</h2></div>")).toEqual(["<div>", "</div>"]);
+    });
+
     it("should close an open <p> when <listing> starts", () => {
         expect(tagEvents("<p>text<listing>inner")).toEqual([
             "<p>",

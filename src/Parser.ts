@@ -13,6 +13,7 @@ const formTags = new Set([
 ]);
 const pTag = new Set(["p"]);
 const headingTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
+const headingEndTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const tableSectionTags = new Set([
     "colgroup",
     "thead",
@@ -675,6 +676,26 @@ export class Parser implements Callbacks {
                 // Implicit open before close
                 this.emitOpenTag("p");
                 this.closeCurrentTag(true);
+            } else if (
+                this.htmlMode &&
+                headingEndTags.has(name) &&
+                !this.isInForeignContext()
+            ) {
+                /*
+                 * An h1-h6 end tag closes any open heading, even if the
+                 * names do not match.
+                 * https://html.spec.whatwg.org/multipage/syntax.html#parsing-main-inbody
+                 */
+                for (let index = this.stack.length - 1; index >= 0; index--) {
+                    if (!headingEndTags.has(this.stack[index])) continue;
+                    while (this.stack.length > index + 1) {
+                        this.popElement(true);
+                    }
+                    if (this.stack.length === index + 1) {
+                        this.popElement(false);
+                    }
+                    break;
+                }
             }
         } else if (this.htmlMode && name === "br") {
             // We can't use `emitOpenTag` for implicit open, as `br` would be implicitly closed.
