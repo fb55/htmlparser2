@@ -95,14 +95,16 @@ All callbacks are optional. The handler object you pass to `Parser` may implemen
 | `onclosetag(name, isImplied)`         | Closing tag. `isImplied` is `true` when the tag was closed implicitly (HTML mode only).                                                           |
 | `ontext(data)`                        | Text content. May fire multiple times for a single text node.                                                                                     |
 | `oncomment(data)`                     | Comment (content between `<!--` and `-->`).                                                                                                       |
-| `oncdatastart()`                      | Opening of a CDATA section (`<![CDATA[`).                                                                                                         |
-| `oncdataend()`                        | End of a CDATA section (`]]>`).                                                                                                                   |
-| `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`).                                                                                                      |
+| `oncdatastart()`                      | Opening of a CDATA section (`<![CDATA[`). Only with `recognizeCDATA` or `xmlMode`.                                                                |
+| `oncdataend()`                        | End of a CDATA section (`]]>`). Only with `recognizeCDATA` or `xmlMode`.                                                                          |
+| `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`; XML mode only). Also `<!DOCTYPE ...>` in both modes, with a `!`-prefixed name.                        |
 | `oncommentend()`                      | Fires after a comment has ended.                                                                                                                  |
 | `onparserinit(parser)`                | Fires when the parser is initialized or reset.                                                                                                    |
 | `onreset()`                           | Fires when `parser.reset()` is called.                                                                                                            |
 | `onend()`                             | Fires when parsing is complete.                                                                                                                   |
 | `onerror(error)`                      | Fires on error.                                                                                                                                   |
+
+Without `recognizeCDATA` or `xmlMode`, SVG/MathML sends CDATA contents to `ontext`. In HTML, `<![CDATA[` starts a comment ending at the first `>`, except in elements such as `script`, `style` and `textarea`, where the opener itself is text.
 
 ### Parser options
 
