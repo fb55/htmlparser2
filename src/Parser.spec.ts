@@ -376,6 +376,116 @@ describe("API", () => {
         },
     );
 
+    it("should allow <form> inside <template> when a <form> is open", () => {
+        expect(
+            tagEvents(
+                "<form><template><form><input></form><p>a</p></template><button>b</button></form>",
+            ),
+        ).toEqual([
+            "<form>",
+            "<template>",
+            "<form>",
+            "<input>",
+            "</input>",
+            "</form>",
+            "<p>",
+            "</p>",
+            "</template>",
+            "<button>",
+            "</button>",
+            "</form>",
+        ]);
+    });
+
+    it("should allow nested <form> and implied <p> close inside <template>", () => {
+        expect(
+            tagEvents(
+                "<template><form><p>a<form><span>b</span></form></template>",
+            ),
+        ).toEqual([
+            "<template>",
+            "<form>",
+            "<p>",
+            "</p>",
+            "<form>",
+            "<span>",
+            "</span>",
+            "</form>",
+            "</form>",
+            "</template>",
+        ]);
+    });
+
+    it("should ignore nested <form> again after </template>", () => {
+        expect(
+            tagEvents(
+                "<form><template><form></template><p>a<form><span>b</span></form></form>",
+            ),
+        ).toEqual([
+            "<form>",
+            "<template>",
+            "<form>",
+            "</form>",
+            "</template>",
+            "<p>",
+            "<span>",
+            "</span>",
+            "</p>",
+            "</form>",
+        ]);
+    });
+
+    it.each(["svg", "math"])(
+        "should allow <form> inside <%s> when a <form> is open",
+        (root) => {
+            expect(
+                tagEvents(
+                    `<form><${root}><form><form/><form></form></form></${root}><button>b</button></form>`,
+                ),
+            ).toEqual([
+                "<form>",
+                `<${root}>`,
+                "<form>",
+                "<form>",
+                "</form>",
+                "<form>",
+                "</form>",
+                "</form>",
+                `</${root}>`,
+                "<button>",
+                "</button>",
+                "</form>",
+            ]);
+        },
+    );
+
+    it("should ignore nested <form> inside an HTML integration point unless in <template>", () => {
+        expect(
+            tagEvents(
+                "<form><svg><foreignObject><form><template><form></form></template></foreignObject></svg></form>",
+            ),
+        ).toEqual([
+            "<form>",
+            "<svg>",
+            "<foreignObject>",
+            "<template>",
+            "<form>",
+            "</form>",
+            "</template>",
+            "</foreignObject>",
+            "</svg>",
+            "</form>",
+        ]);
+    });
+
+    it("should allow <form> inside <template> on a deep stack", () => {
+        const depth = 70;
+        const html = `<form>${"<div>".repeat(depth)}<template><template><form></form></template><form></form></template><form>${"</div>".repeat(depth)}</form>`;
+        const events = tagEvents(html);
+        expect(events.filter((event) => event === "<form>")).toHaveLength(3);
+        expect(events.filter((event) => event === "</form>")).toHaveLength(3);
+    });
+
     it("should implicitly close table sections when another section opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
