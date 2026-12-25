@@ -566,6 +566,39 @@ describe("API", () => {
         }
     });
 
+    it("should synthesize a second br drained by pause/resume in a callback", () => {
+        /*
+         * Resuming inside the first synthetic br's callback drains the
+         * rest of the input before that callback returns. The guard
+         * against re-entering for the same token must not swallow the
+         * distinct second `</br>`.
+         */
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        let hasResumed = false;
+        const parser = new Parser({
+            ...handler,
+            onopentagname(name) {
+                handler.onopentagname?.(name);
+                if (!hasResumed) {
+                    hasResumed = true;
+                    parser.pause();
+                    parser.resume();
+                }
+            },
+        });
+        parser.end("</br></br>");
+        expect(events).toStrictEqual([
+            "opentagname br",
+            "opentagname br",
+            "opentag br {}",
+            "closetag br false",
+            "opentag br {}",
+            "closetag br false",
+            "end",
+        ]);
+    });
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {

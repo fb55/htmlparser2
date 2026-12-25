@@ -352,12 +352,14 @@ export class Parser implements Callbacks {
      */
     private endsEmitted = 0;
     /**
-     * Whether a synthetic `br` (from `</br>`) is being emitted. A
-     * callback that pauses, ends and resumes re-enters `onclosetag`
-     * for the same token before the tokenizer has advanced past it;
-     * the re-entrant call must not synthesize it again.
+     * Start index of the `</br>` token whose synthetic `br` is being
+     * emitted, or -1. A callback that pauses, ends and resumes
+     * re-enters `onclosetag` for the same token before the tokenizer
+     * has advanced past it; that re-entrant call must not synthesize
+     * it again. A distinct token drained by the same resume has a
+     * different start index and is synthesized normally.
      */
-    private synthesizingBr = false;
+    private synthesizingBrAt = -1;
     /** Counts `reset()` calls, so a callback's reset can be detected. */
     private resets = 0;
     /** The start index of the last event. */
@@ -819,10 +821,11 @@ export class Parser implements Callbacks {
             this.htmlMode &&
             name === "br" &&
             endsEmitted === 0 &&
-            !this.synthesizingBr
+            this.synthesizingBrAt !== start
         ) {
             // We can't use `emitOpenTag` for implicit open, as `br` would be implicitly closed.
-            this.synthesizingBr = true;
+            const { synthesizingBrAt } = this;
+            this.synthesizingBrAt = start;
             try {
                 this.cbs.onopentagname?.("br");
                 // A callback may have ended (and emitted EOF) or reset.
@@ -839,7 +842,9 @@ export class Parser implements Callbacks {
                     this.cbs.onclosetag?.("br", false);
                 }
             } finally {
-                if (this.resets === resets) this.synthesizingBr = false;
+                if (this.resets === resets) {
+                    this.synthesizingBrAt = synthesizingBrAt;
+                }
             }
         }
 
@@ -1063,7 +1068,7 @@ export class Parser implements Callbacks {
         this.writeIndex = 0;
         this.ended = false;
         this.endsEmitted = 0;
-        this.synthesizingBr = false;
+        this.synthesizingBrAt = -1;
     }
 
     /**
