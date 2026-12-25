@@ -617,7 +617,19 @@ export default class Tokenizer {
             return;
         }
 
+        const { resets } = this;
         this.cbs.onclosetag(this.sectionStart, this.index);
+        // A callback may have reset the tokenizer and parsed new input; stay where it ended.
+        if (this.resets !== resets) {
+            if (this.finished) {
+                // The input was also ended and its trailing data emitted.
+                this.sectionStart = this.buffer.length + this.offset;
+                this.index = this.sectionStart - 1;
+            } else {
+                this.index--;
+            }
+            return;
+        }
         this.sectionStart = -1;
         this.state = State.AfterClosingTagName;
         this.stateAfterClosingTagName(c);

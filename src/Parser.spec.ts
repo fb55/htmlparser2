@@ -806,6 +806,76 @@ describe("API", () => {
         },
     );
 
+    it.each([false, true])(
+        "should drop the rest of a close tag when onclosetag resets and writes (paused: %s)",
+        (paused) => {
+            const events: string[] = [];
+            const handler = recordEvents(events);
+            let resets = 0;
+            const parser = new Parser({
+                ...handler,
+                onclosetag(name, isImplied) {
+                    handler.onclosetag?.(name, isImplied);
+                    if (name !== "a" || resets++ > 0) return;
+                    events.length = 0;
+                    parser.reset();
+                    if (paused) parser.pause();
+                    parser.write('<b id="1" ');
+                },
+            });
+            parser.write("<a></a>");
+            if (paused) parser.resume();
+            parser.end(">x</b>");
+
+            const fresh: string[] = [];
+            new Parser(recordEvents(fresh)).end('<b id="1" >x</b>');
+            expect(events).toStrictEqual(fresh);
+        },
+    );
+
+    it("should not close newly written elements after reset in an implied close from onclosetag", () => {
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        let resets = 0;
+        const parser = new Parser({
+            ...handler,
+            onclosetag(name, isImplied) {
+                handler.onclosetag?.(name, isImplied);
+                if (name !== "c" || resets++ > 0) return;
+                events.length = 0;
+                parser.reset();
+                parser.write("<div><span>");
+            },
+        });
+        parser.write("<a><b><c></b>");
+        parser.end("</span></div>");
+
+        const fresh: string[] = [];
+        new Parser(recordEvents(fresh)).end("<div><span></span></div>");
+        expect(events).toStrictEqual(fresh);
+    });
+
+    it("should not close newly written elements after reset in onend", () => {
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        let resets = 0;
+        const parser = new Parser({
+            ...handler,
+            onclosetag(name, isImplied) {
+                handler.onclosetag?.(name, isImplied);
+                if (name !== "c" || resets++ > 0) return;
+                events.length = 0;
+                parser.reset();
+                parser.write("<div><span>");
+            },
+        });
+        parser.end("<a><b><c>");
+
+        const fresh: string[] = [];
+        new Parser(recordEvents(fresh)).write("<div><span>");
+        expect(events).toStrictEqual(fresh);
+    });
+
     it("should support custom tokenizer", () => {
         class CustomTokenizer extends Tokenizer {}
 
