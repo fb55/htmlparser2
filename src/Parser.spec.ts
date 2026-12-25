@@ -251,6 +251,30 @@ describe("API", () => {
         p.write("<__proto__>");
     });
 
+    it("should keep an output element inside its button", () => {
+        const html = "<button>Count: <output>7</output></button>";
+        expect(tagEvents(html)).toEqual([
+            "<button>",
+            "<output>",
+            "</output>",
+            "</button>",
+        ]);
+    });
+
+    it("should keep an output element inside its option", () => {
+        const html = "<select><option>A<output>7</output><option>B</select>";
+        expect(tagEvents(html)).toEqual([
+            "<select>",
+            "<option>",
+            "<output>",
+            "</output>",
+            "</option>",
+            "<option>",
+            "</option>",
+            "</select>",
+        ]);
+    });
+
     it.each(["colgroup", "tbody", "tr"])(
         "should implicitly close <colgroup> when <%s> opens",
         (name) => {
