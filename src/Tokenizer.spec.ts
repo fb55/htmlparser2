@@ -284,8 +284,42 @@ describe("Tokenizer", () => {
         },
     );
 
+    it("should not emit text for an unfinished XML processing instruction at EOF", () => {
+        const input = "a<?xml data?";
+        for (let split = 0; split <= input.length; split++) {
+            expect(
+                tokenize(
+                    (tokenizer) => {
+                        tokenizer.write(input.slice(0, split));
+                        tokenizer.write(input.slice(split));
+                        tokenizer.end();
+                    },
+                    { xmlMode: true },
+                ),
+            ).toEqual([["ontext", 0, 1], ["onend"]]);
+        }
+    });
+
     it("should treat <!DOCTYPEhtml> as a declaration", () => {
         expect(tokenize("<!DOCTYPEhtml>")).toMatchSnapshot();
+    });
+
+    it("should report positions in a script body split across writes", () => {
+        expect(
+            tokenize((tokenizer) => {
+                tokenizer.write("<script>ab");
+                tokenizer.write("cd</script >e");
+                tokenizer.end();
+            }),
+        ).toEqual([
+            ["onopentagname", 1, 7],
+            ["onopentagend", 7],
+            ["ontext", 8, 10],
+            ["ontext", 10, 12],
+            ["onclosetag", 14, 20],
+            ["ontext", 22, 23],
+            ["onend"],
+        ]);
     });
 
     it("should not treat <!-->  as a complete comment in xmlMode", () => {

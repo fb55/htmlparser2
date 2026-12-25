@@ -742,6 +742,30 @@ describe("API", () => {
         p.write("<__proto__>");
     });
 
+    it("should keep an output element inside its button", () => {
+        const html = "<button>Count: <output>7</output></button>";
+        expect(tagEvents(html)).toEqual([
+            "<button>",
+            "<output>",
+            "</output>",
+            "</button>",
+        ]);
+    });
+
+    it("should keep an output element inside its option", () => {
+        const html = "<select><option>A<output>7</output><option>B</select>";
+        expect(tagEvents(html)).toEqual([
+            "<select>",
+            "<option>",
+            "<output>",
+            "</output>",
+            "</option>",
+            "<option>",
+            "</option>",
+            "</select>",
+        ]);
+    });
+
     it.each(["colgroup", "tbody", "tr"])(
         "should implicitly close <colgroup> when <%s> opens",
         (name) => {
@@ -759,6 +783,71 @@ describe("API", () => {
             ]);
         },
     );
+
+    it("should implicitly close <option> and <optgroup> when <hr> opens", () => {
+        expect(
+            tagEvents(
+                "<select><option>A<hr><optgroup><option>B<hr><option>C</select>",
+            ),
+        ).toEqual([
+            "<select>",
+            "<option>",
+            "</option>",
+            "<hr>",
+            "</hr>",
+            "<optgroup>",
+            "<option>",
+            "</option>",
+            "</optgroup>",
+            "<hr>",
+            "</hr>",
+            "<option>",
+            "</option>",
+            "</select>",
+        ]);
+    });
+
+    it("should keep <hr> inside an <option> outside a <select>", () => {
+        expect(tagEvents("<select></select><datalist><option>B<hr>")).toEqual([
+            "<select>",
+            "</select>",
+            "<datalist>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "</datalist>",
+        ]);
+    });
+
+    it("should close <option> for <hr> only directly in a <select>", () => {
+        expect(
+            tagEvents(
+                "<select><template><option>A<hr><optgroup><option>B<hr></optgroup><select><option>C<hr></select></template></select>",
+            ),
+        ).toEqual([
+            "<select>",
+            "<template>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "<optgroup>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "</optgroup>",
+            "<select>",
+            "<option>",
+            "</option>",
+            "<hr>",
+            "</hr>",
+            "</select>",
+            "</template>",
+            "</select>",
+        ]);
+    });
 
     it.each(["svg", "math"])(
         "should keep a nested <colgroup> nested inside <%s>",
@@ -977,6 +1066,87 @@ describe("API", () => {
         parser.resume();
         expect(events).toStrictEqual(["×", "bar", "end"]);
     });
+
+    it("should deliver queued text when an open tag callback ends the parser during resume", () => {
+        const texts: string[] = [];
+        const parser = new Parser({
+            onopentagname() {
+                parser.end();
+            },
+            ontext(data) {
+                texts.push(data);
+            },
+        });
+        parser.pause();
+        parser.write("<p");
+        parser.write(">inside");
+        parser.write("one");
+        parser.write("two");
+
+        expect(() => parser.resume()).not.toThrow();
+        expect(texts).toStrictEqual(["inside", "one", "two"]);
+    });
+
+    it("should release buffered chunks in linear work at end of input", () => {
+        const parser = new Parser({});
+        const state = parser as unknown as { buffers: string[] };
+        const count = 32;
+        for (let index = 0; index < count; index++) parser.write("");
+
+        let reads = 0;
+        state.buffers = new Proxy(state.buffers, {
+            get(target, key, receiver) {
+                reads++;
+                return Reflect.get(target, key, receiver);
+            },
+        });
+        parser.end();
+        expect(reads).toBeLessThanOrEqual(3 * count);
+        expect(state.buffers).toHaveLength(1);
+    });
+
+    it("should release the chunks of an unfinished processing instruction at the end", () => {
+        const texts: string[] = [];
+        const parser = new Parser(
+            {
+                ontext(data) {
+                    texts.push(data);
+                },
+            },
+            { xmlMode: true },
+        );
+        const { buffers } = parser as unknown as Record<string, string[]>;
+        parser.write("a<?xml ");
+        parser.write("data");
+        parser.end("more");
+        expect(texts).toStrictEqual(["a"]);
+        expect(buffers).toStrictEqual(["more"]);
+    });
+
+    it.each([false, true])(
+        "should keep the chunks written after a reset in a trailing callback (paused: %s)",
+        (paused) => {
+            const names: string[] = [];
+            const parser = new Parser({
+                onopentagname(name) {
+                    names.push(name);
+                },
+                oncomment() {
+                    parser.reset();
+                    parser.write("<a");
+                    parser.write("b");
+                    if (paused) {
+                        parser.pause();
+                        parser.end(">");
+                    }
+                },
+            });
+            parser.end("<!--note");
+            if (paused) parser.resume();
+            else parser.end(">");
+            expect(names).toStrictEqual(["ab"]);
+        },
+    );
 
     it("should parse chunks queued after reset in a callback", () => {
         const texts: string[] = [];

@@ -375,10 +375,19 @@ export default class Tokenizer {
      * @returns Whether the character was found.
      */
     private fastForwardTo(c: number): boolean {
-        while (++this.index < this.buffer.length + this.offset) {
-            if (this.buffer.charCodeAt(this.index - this.offset) === c) {
-                return true;
-            }
+        if (this.buffer.charCodeAt(this.index - this.offset + 1) === c) {
+            this.index++;
+            return true;
+        }
+
+        const found = this.buffer.indexOf(
+            String.fromCharCode(c),
+            this.index - this.offset + 2,
+        );
+
+        if (found !== -1) {
+            this.index = found + this.offset;
+            return true;
         }
 
         /*
@@ -1179,10 +1188,12 @@ export default class Tokenizer {
             case State.InAttributeValueNq:
             case State.InSelfClosingTag:
             case State.InClosingTagName:
-            case State.AfterClosingTagName: {
+            case State.AfterClosingTagName:
+            case State.InProcessingInstruction: {
                 /*
-                 * If we are currently in an opening or closing tag, us not calling the
-                 * respective callback signals that the tag should be ignored.
+                 * If we are currently in an opening or closing tag or a processing
+                 * instruction, us not calling the respective callback signals that it
+                 * should be ignored.
                  */
                 break;
             }
