@@ -32,13 +32,12 @@ const headingScopeBoundaries = new Set([
     "svg",
     "math",
     "foreignObject",
-    "annotation-xml",
-    "mi",
-    "mo",
-    "mn",
-    "ms",
-    "mtext",
 ]);
+/*
+ * MathML integration points (mi, mo, mn, ms, mtext, annotation-xml) are
+ * not listed: outside foreign content they are ordinary HTML elements,
+ * and inside it the enclosing <math> already bounds the scope.
+ */
 const tableSectionTags = new Set([
     "colgroup",
     "thead",
@@ -334,6 +333,14 @@ export class Parser implements Callbacks {
     private openCounts: Map<string, number> | null = null;
     /** How many h1-h6 elements `stack` holds, so stray heading end tags need no scan. */
     private openHeadings = 0;
+    /** Bumped on every stack push/pop, to validate the cache below. */
+    private stackVersion = 0;
+    /**
+     * `stackVersion` at which a heading end tag last hasFoundHeading no heading in
+     * scope. While the stack is unchanged, repeating that search would
+     * only rescan the same elements, so it is skipped.
+     */
+    private headingScopeMissVersion = -1;
     private readonly foreignContext: ForeignContext[];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
@@ -473,6 +480,7 @@ export class Parser implements Callbacks {
         }
         if (!this.isVoidElement(name)) {
             this.stack.push(name);
+            this.stackVersion++;
             if (headingEndTags.has(name)) this.openHeadings++;
             if (this.openCounts) {
                 this.openCounts.set(name, (this.openCounts.get(name) ?? 0) + 1);
@@ -522,6 +530,7 @@ export class Parser implements Callbacks {
     private popElement(isImplied: boolean): void {
         // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
         const element = this.stack.pop()!;
+        this.stackVersion++;
         if (headingEndTags.has(element)) this.openHeadings--;
         if (this.openCounts) {
             const count = this.openCounts.get(element) ?? 0;
@@ -717,9 +726,16 @@ export class Parser implements Callbacks {
                  * https://html.spec.whatwg.org/multipage/syntax.html#parsing-main-inbody
                  */
                 const { resets } = this;
-                for (let index = this.stack.length - 1; index >= 0; index--) {
+                let hasFoundHeading = false;
+                for (
+                    let index = this.stack.length - 1;
+                    index >= 0 &&
+                    this.headingScopeMissVersion !== this.stackVersion;
+                    index--
+                ) {
                     if (headingScopeBoundaries.has(this.stack[index])) break;
-                    if (!headingEndTags.has(this.stack[index])) continue;
+                    hasFoundHeading = headingEndTags.has(this.stack[index]);
+                    if (!hasFoundHeading) continue;
                     // A callback may have reset the parser.
                     while (
                         this.resets === resets &&
@@ -734,6 +750,9 @@ export class Parser implements Callbacks {
                         this.popElement(false);
                     }
                     break;
+                }
+                if (!hasFoundHeading && this.resets === resets) {
+                    this.headingScopeMissVersion = this.stackVersion;
                 }
             }
         } else if (this.htmlMode && name === "br") {
@@ -953,6 +972,7 @@ export class Parser implements Callbacks {
         this.stack.length = 0;
         this.openCounts = null;
         this.openHeadings = 0;
+        this.headingScopeMissVersion = -1;
         this.startIndex = 0;
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);

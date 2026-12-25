@@ -485,6 +485,45 @@ describe("API", () => {
             "</foreignObject>",
             "</svg>",
         ]);
+        /*
+         * MathML integration point names are ordinary HTML elements
+         * outside foreign content, so they do not bound the scope.
+         */
+        expect(tagEvents("<h1><mi>x</h2><p>after")).toEqual([
+            "<h1>",
+            "<mi>",
+            "</mi>",
+            "</h1>",
+            "<p>",
+            "</p>",
+        ]);
+        /*
+         * Once the boundary element closes, the heading is in scope
+         * again and a later end tag closes it.
+         */
+        expect(
+            tagEvents("<h1><object><div>x</h2></div></object>y</h2>"),
+        ).toEqual([
+            "<h1>",
+            "<object>",
+            "<div>",
+            "</div>",
+            "</object>",
+            "</h1>",
+        ]);
+        // Inside MathML, the <math> element itself bounds the scope.
+        expect(
+            tagEvents("<h1><math><mi><div>x</h2>y</div></mi></math>"),
+        ).toEqual([
+            "<h1>",
+            "<math>",
+            "<mi>",
+            "<div>",
+            "</div>",
+            "</mi>",
+            "</math>",
+            "</h1>",
+        ]);
     });
 
     it("should close an open <p> when <listing> starts", () => {
@@ -582,12 +621,18 @@ describe("API", () => {
     it.each([
         ["end tags nobody opened", "<div>", "</span>"],
         ["stray heading end tags", "<div>", "</h1>"],
+        ["heading end tags outside scope", "<div>", "</h2>"],
         ["repeated form tags", "<div>", "<form>"],
         ["SVG-cased names in an integration point", "<div>", "<clippath>"],
     ])("should do linear stack work for %s", (_, open, next) => {
         const depth = 500;
         const parser = new Parser({});
-        const prefix = next === "<clippath>" ? "<svg><foreignObject>" : "";
+        const prefix =
+            next === "<clippath>"
+                ? "<svg><foreignObject>"
+                : next === "</h2>"
+                  ? "<h1><object>"
+                  : "";
         const input = prefix + open.repeat(depth) + next.repeat(depth);
         const reads = countArrayReads(parser, "stack", () => parser.end(input));
         expect(reads).toBeLessThan(depth * 10);
