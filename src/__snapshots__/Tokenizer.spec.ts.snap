@@ -78,6 +78,7 @@ exports[`Tokenizer > should close special tags on end tags ending with /> > for 
     "onclosetag",
     14,
     20,
+    21,
   ],
   [
     "onopentagname",
@@ -114,6 +115,7 @@ exports[`Tokenizer > should close special tags on end tags ending with /> > for 
     "onclosetag",
     13,
     18,
+    19,
   ],
   [
     "onopentagname",
@@ -150,6 +152,7 @@ exports[`Tokenizer > should close special tags on end tags ending with /> > for 
     "onclosetag",
     16,
     24,
+    25,
   ],
   [
     "onopentagname",
@@ -186,6 +189,7 @@ exports[`Tokenizer > should close special tags on end tags ending with /> > for 
     "onclosetag",
     13,
     18,
+    19,
   ],
   [
     "onopentagname",
@@ -720,6 +724,7 @@ exports[`Tokenizer > should not break after special tag followed by an entity > 
     "onclosetag",
     12,
     17,
+    17,
   ],
   [
     "ontextentity",
@@ -841,6 +846,7 @@ exports[`Tokenizer > should not treat <!-->  as a complete comment in xmlMode 1`
     "onclosetag",
     19,
     23,
+    23,
   ],
   [
     "oncomment",
@@ -866,10 +872,12 @@ exports[`Tokenizer > should not treat <!-->  as a complete comment in xmlMode 1`
     "onclosetag",
     70,
     74,
+    74,
   ],
   [
     "onclosetag",
     77,
+    81,
     81,
   ],
   [
@@ -893,6 +901,7 @@ exports[`Tokenizer > should support standard special tags > for normal script ta
     "onclosetag",
     10,
     16,
+    16,
   ],
   [
     "onopentagname",
@@ -906,6 +915,7 @@ exports[`Tokenizer > should support standard special tags > for normal script ta
   [
     "onclosetag",
     24,
+    27,
     27,
   ],
   [
@@ -929,6 +939,7 @@ exports[`Tokenizer > should support standard special tags > for normal sitle tag
     "onclosetag",
     9,
     14,
+    14,
   ],
   [
     "onopentagname",
@@ -942,6 +953,7 @@ exports[`Tokenizer > should support standard special tags > for normal sitle tag
   [
     "onclosetag",
     22,
+    25,
     25,
   ],
   [
@@ -965,6 +977,7 @@ exports[`Tokenizer > should support standard special tags > for normal style tag
     "onclosetag",
     9,
     14,
+    14,
   ],
   [
     "onopentagname",
@@ -978,6 +991,7 @@ exports[`Tokenizer > should support standard special tags > for normal style tag
   [
     "onclosetag",
     22,
+    25,
     25,
   ],
   [
@@ -1001,6 +1015,7 @@ exports[`Tokenizer > should support standard special tags > for normal textarea 
     "onclosetag",
     12,
     20,
+    20,
   ],
   [
     "onopentagname",
@@ -1014,6 +1029,7 @@ exports[`Tokenizer > should support standard special tags > for normal textarea 
   [
     "onclosetag",
     28,
+    31,
     31,
   ],
   [
@@ -1037,6 +1053,7 @@ exports[`Tokenizer > should support standard special tags > for normal xmp tag 1
     "onclosetag",
     7,
     10,
+    10,
   ],
   [
     "onopentagname",
@@ -1050,6 +1067,7 @@ exports[`Tokenizer > should support standard special tags > for normal xmp tag 1
   [
     "onclosetag",
     18,
+    21,
     21,
   ],
   [
@@ -1152,6 +1170,7 @@ exports[`Tokenizer > should treat html inside raw-text tags as text > for div in
     "onclosetag",
     26,
     32,
+    32,
   ],
   [
     "onend",
@@ -1178,6 +1197,7 @@ exports[`Tokenizer > should treat html inside raw-text tags as text > for div in
   [
     "onclosetag",
     27,
+    34,
     34,
   ],
   [
@@ -1206,6 +1226,7 @@ exports[`Tokenizer > should treat html inside raw-text tags as text > for div in
     "onclosetag",
     28,
     36,
+    36,
   ],
   [
     "onend",
@@ -1232,6 +1253,7 @@ exports[`Tokenizer > should treat html inside special tags as text > for div ins
   [
     "onclosetag",
     21,
+    27,
     27,
   ],
   [
@@ -1260,6 +1282,7 @@ exports[`Tokenizer > should treat html inside special tags as text > for div ins
     "onclosetag",
     20,
     25,
+    25,
   ],
   [
     "onend",
@@ -1286,6 +1309,7 @@ exports[`Tokenizer > should treat html inside special tags as text > for div ins
   [
     "onclosetag",
     23,
+    31,
     31,
   ],
   [
@@ -1314,6 +1338,7 @@ exports[`Tokenizer > should treat html inside special tags as text > for div ins
     "onclosetag",
     20,
     25,
+    25,
   ],
   [
     "onend",
@@ -1340,6 +1365,7 @@ exports[`Tokenizer > should treat html inside special tags as text > for div ins
   [
     "onclosetag",
     18,
+    21,
     21,
   ],
   [

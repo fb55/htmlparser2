@@ -207,7 +207,7 @@ describe("Tokenizer", () => {
                 ["onopentagname", 27, 28],
                 ["onopentagend", 28],
                 ["ontext", 29, 33],
-                ["onclosetag", 35, 36],
+                ["onclosetag", 35, 36, 36],
                 ["ontext", 37, 41],
                 ["ontextentity", 60, 44],
                 ["onend"],
@@ -235,7 +235,7 @@ describe("Tokenizer", () => {
                 ["onopentagend", 6],
                 ["ontext", 7, 8],
                 ["ontextentity", 38, 13],
-                ["onclosetag", 15, 20],
+                ["onclosetag", 15, 20, 20],
                 ["onend"],
             ]));
     });
@@ -316,7 +316,7 @@ describe("Tokenizer", () => {
             ["onopentagend", 7],
             ["ontext", 8, 10],
             ["ontext", 10, 12],
-            ["onclosetag", 14, 20],
+            ["onclosetag", 14, 20, 21],
             ["ontext", 22, 23],
             ["onend"],
         ]);
