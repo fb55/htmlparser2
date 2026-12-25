@@ -34,9 +34,10 @@ const headingScopeBoundaries = new Set([
     "foreignObject",
 ]);
 /*
- * MathML integration points (mi, mo, mn, ms, mtext, annotation-xml) are
- * not listed: outside foreign content they are ordinary HTML elements,
- * and inside it the enclosing <math> already bounds the scope.
+ * The other HTML integration points (mi, mo, mn, ms, mtext,
+ * annotation-xml, desc, title) also bound the scope, but only in
+ * foreign content: outside it they are ordinary HTML elements. That
+ * is decided when the element is pushed; see `emitOpenTag`.
  */
 const tableSectionTags = new Set([
     "colgroup",
@@ -331,16 +332,15 @@ export class Parser implements Callbacks {
      * one lookup instead of a scan of every open element.
      */
     private openCounts: Map<string, number> | null = null;
-    /** How many h1-h6 elements `stack` holds, so stray heading end tags need no scan. */
-    private openHeadings = 0;
-    /** Bumped on every stack push/pop, to validate the cache below. */
-    private stackVersion = 0;
     /**
-     * `stackVersion` at which a heading end tag last hasFoundHeading no heading in
-     * scope. While the stack is unchanged, repeating that search would
-     * only rescan the same elements, so it is skipped.
+     * Stack indices of the open h1-h6 elements and of the elements that
+     * bound a heading end tag's scope, in stack order. A heading is in
+     * scope exactly when the last heading index is above the last
+     * boundary index, so heading end tags need no scan, however often
+     * the stack changes between them.
      */
-    private headingScopeMissVersion = -1;
+    private readonly headingIndices: number[] = [];
+    private readonly headingBoundaryIndices: number[] = [];
     private readonly foreignContext: ForeignContext[];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
@@ -480,8 +480,20 @@ export class Parser implements Callbacks {
         }
         if (!this.isVoidElement(name)) {
             this.stack.push(name);
-            this.stackVersion++;
-            if (headingEndTags.has(name)) this.openHeadings++;
+            if (headingEndTags.has(name)) {
+                this.headingIndices.push(this.stack.length - 1);
+            }
+            if (
+                headingScopeBoundaries.has(name) ||
+                /*
+                 * Integration points bound the scope only in foreign
+                 * content. `foreignContext` does not include this
+                 * element yet, so this asks about its parent.
+                 */
+                (htmlIntegrationElements.has(name) && this.isInForeignContext())
+            ) {
+                this.headingBoundaryIndices.push(this.stack.length - 1);
+            }
             if (this.openCounts) {
                 this.openCounts.set(name, (this.openCounts.get(name) ?? 0) + 1);
             } else if (this.stack.length > STACK_SCAN_LIMIT) {
@@ -530,8 +542,19 @@ export class Parser implements Callbacks {
     private popElement(isImplied: boolean): void {
         // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
         const element = this.stack.pop()!;
-        this.stackVersion++;
-        if (headingEndTags.has(element)) this.openHeadings--;
+        if (
+            this.headingIndices[this.headingIndices.length - 1] ===
+            this.stack.length
+        ) {
+            this.headingIndices.pop();
+        }
+        if (
+            this.headingBoundaryIndices[
+                this.headingBoundaryIndices.length - 1
+            ] === this.stack.length
+        ) {
+            this.headingBoundaryIndices.pop();
+        }
         if (this.openCounts) {
             const count = this.openCounts.get(element) ?? 0;
             if (count > 1) {
@@ -717,25 +740,23 @@ export class Parser implements Callbacks {
             } else if (
                 this.htmlMode &&
                 headingEndTags.has(name) &&
-                this.openHeadings > 0 &&
+                this.headingIndices.length > 0 &&
                 !this.isInForeignContext()
             ) {
                 /*
                  * An h1-h6 end tag closes any heading in scope, even if
-                 * the names do not match.
+                 * the names do not match. The heading is in scope when
+                 * it sits above the nearest scope boundary.
                  * https://html.spec.whatwg.org/multipage/syntax.html#parsing-main-inbody
                  */
-                const { resets } = this;
-                let hasFoundHeading = false;
-                for (
-                    let index = this.stack.length - 1;
-                    index >= 0 &&
-                    this.headingScopeMissVersion !== this.stackVersion;
-                    index--
-                ) {
-                    if (headingScopeBoundaries.has(this.stack[index])) break;
-                    hasFoundHeading = headingEndTags.has(this.stack[index]);
-                    if (!hasFoundHeading) continue;
+                const index =
+                    this.headingIndices[this.headingIndices.length - 1];
+                const boundary =
+                    this.headingBoundaryIndices[
+                        this.headingBoundaryIndices.length - 1
+                    ] ?? -1;
+                if (index > boundary) {
+                    const { resets } = this;
                     // A callback may have reset the parser.
                     while (
                         this.resets === resets &&
@@ -749,10 +770,6 @@ export class Parser implements Callbacks {
                     ) {
                         this.popElement(false);
                     }
-                    break;
-                }
-                if (!hasFoundHeading && this.resets === resets) {
-                    this.headingScopeMissVersion = this.stackVersion;
                 }
             }
         } else if (this.htmlMode && name === "br") {
@@ -971,8 +988,8 @@ export class Parser implements Callbacks {
         this.attribs = null;
         this.stack.length = 0;
         this.openCounts = null;
-        this.openHeadings = 0;
-        this.headingScopeMissVersion = -1;
+        this.headingIndices.length = 0;
+        this.headingBoundaryIndices.length = 0;
         this.startIndex = 0;
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);

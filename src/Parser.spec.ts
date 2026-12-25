@@ -524,6 +524,23 @@ describe("API", () => {
             "</math>",
             "</h1>",
         ]);
+        /*
+         * A MathML integration point bounds the scope when it is in
+         * foreign content: the heading below <mi> is not closed across
+         * it, even though <math> is further down the stack.
+         */
+        expect(
+            tagEvents("<math><h1><mi>x</h2><p>after</mi></h1></math>"),
+        ).toEqual([
+            "<math>",
+            "<h1>",
+            "<mi>",
+            "<p>",
+            "</p>",
+            "</mi>",
+            "</h1>",
+            "</math>",
+        ]);
     });
 
     it("should close an open <p> when <listing> starts", () => {
@@ -634,6 +651,19 @@ describe("API", () => {
                   ? "<h1><object>"
                   : "";
         const input = prefix + open.repeat(depth) + next.repeat(depth);
+        const reads = countArrayReads(parser, "stack", () => parser.end(input));
+        expect(reads).toBeLessThan(depth * 10);
+    });
+
+    it("should do linear stack work for interleaved heading end tags", () => {
+        /*
+         * Each <div> changes the stack between out-of-scope </h2>
+         * tags, so a cached miss keyed on the stack contents does
+         * not help.
+         */
+        const depth = 500;
+        const parser = new Parser({});
+        const input = `<h1><object>${"<div></h2>".repeat(depth)}`;
         const reads = countArrayReads(parser, "stack", () => parser.end(input));
         expect(reads).toBeLessThan(depth * 10);
     });
