@@ -104,7 +104,7 @@ All callbacks are optional. The handler object you pass to `Parser` may implemen
 | `onend()`                             | Fires when parsing is complete.                                                                                                                   |
 | `onerror(error)`                      | Fires on error.                                                                                                                                   |
 
-Without `recognizeCDATA` or `xmlMode`, the CDATA callbacks don't fire: in SVG/MathML content the section's text goes to `ontext`, and in HTML content the section is parsed as a comment.
+Without `recognizeCDATA` or `xmlMode`, SVG/MathML sends CDATA contents to `ontext`. In HTML, `<![CDATA[` starts a comment ending at the first `>`, except in elements such as `script`, `style` and `textarea`, where the opener itself is text.
 
 ### Parser options
 
