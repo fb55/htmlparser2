@@ -659,6 +659,7 @@ export class Parser implements Callbacks {
     onclosetag(start: number, endIndex: number): void {
         this.endIndex = endIndex;
         const name = this.readTagName(start, endIndex);
+        const { resets } = this;
 
         if (!this.isVoidElement(name)) {
             const pos =
@@ -669,6 +670,7 @@ export class Parser implements Callbacks {
                 // A callback may have reset the stack.
                 while (this.stack.length > pos + 1) {
                     this.popElement(true);
+                    if (this.resets !== resets) return;
                 }
                 if (this.stack.length === pos + 1) this.popElement(false);
             } else if (this.htmlMode && name === "p") {
@@ -682,6 +684,8 @@ export class Parser implements Callbacks {
             this.cbs.onopentag?.("br", {}, true);
             this.cbs.onclosetag?.("br", false);
         }
+
+        if (this.resets !== resets) return;
 
         // Set `startIndex` for next node
         this.startIndex = endIndex + 1;
@@ -868,13 +872,17 @@ export class Parser implements Callbacks {
         }
 
         if (this.cbs.onclosetag) {
+            const { resets } = this;
             // Set the end index for all remaining tags
             this.endIndex = this.startIndex;
             for (let index = this.stack.length - 1; index >= 0; index--) {
                 // A callback may have reset the parser.
-                if (index >= this.stack.length) break;
+                if (this.resets !== resets || index >= this.stack.length) {
+                    return;
+                }
                 this.cbs.onclosetag(this.stack[index], true);
             }
+            if (this.resets !== resets) return;
         }
         this.cbs.onend?.();
     }
