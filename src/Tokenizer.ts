@@ -118,7 +118,12 @@ export interface Callbacks {
     onattribend(quote: QuoteType, endIndex: number): void;
     onattribname(start: number, endIndex: number): void;
     oncdata(start: number, endIndex: number, endOffset: number): void;
-    onclosetag(start: number, endIndex: number): void;
+    /**
+     * @param start Start index of the tag name.
+     * @param endIndex End index of the tag name.
+     * @param tagEnd Index of the `>` that ends the tag.
+     */
+    onclosetag(start: number, endIndex: number, tagEnd: number): void;
     oncomment(start: number, endIndex: number, endOffset: number): void;
     ondeclaration(start: number, endIndex: number): void;
     onend(): void;
@@ -190,6 +195,8 @@ export default class Tokenizer {
     private sectionStart = 0;
     /** The index within the buffer that we are currently looking at. */
     private index = 0;
+    /** The end of the name of the closing tag that is currently being read. */
+    private closingTagNameEnd = 0;
     /** The start of the last entity. */
     private entityStart = 0;
     /** Some behavior, eg. when decoding entities, is done while we are in another state. This keeps track of the other state type. */
@@ -617,8 +624,7 @@ export default class Tokenizer {
             return;
         }
 
-        this.cbs.onclosetag(this.sectionStart, this.index);
-        this.sectionStart = -1;
+        this.closingTagNameEnd = this.index;
         this.state = State.AfterClosingTagName;
         this.stateAfterClosingTagName(c);
     }
@@ -628,6 +634,11 @@ export default class Tokenizer {
             return;
         }
 
+        this.cbs.onclosetag(
+            this.sectionStart,
+            this.closingTagNameEnd,
+            this.index,
+        );
         this.state = State.Text;
         this.sectionStart = this.index + 1;
     }
