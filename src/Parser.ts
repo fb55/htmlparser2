@@ -381,12 +381,7 @@ export class Parser implements Callbacks {
          */
         if (this.foreignContext.length > 1) {
             const adjusted = svgTagNameAdjustments.get(name);
-            if (
-                adjusted !== undefined &&
-                (this.openCounts
-                    ? this.openCounts.has(adjusted)
-                    : this.stack.includes(adjusted))
-            ) {
+            if (adjusted !== undefined && this.isElementOpen(adjusted)) {
                 return adjusted;
             }
         }
@@ -398,12 +393,19 @@ export class Parser implements Callbacks {
         return name;
     }
 
+    private isElementOpen(name: string): boolean {
+        return this.openCounts
+            ? this.openCounts.has(name)
+            : this.stack.includes(name);
+    }
+
     private emitOpenTag(name: string) {
         this.openTagStart = this.startIndex;
         this.tagname = name;
 
         /*
-         * The spec ignores a second <form> when one is already open.
+         * The spec ignores a second <form> when one is already open, unless
+         * a <template> element is on the stack or we are in foreign content.
          * Setting tagname to "" suppresses all downstream effects: attribs
          * stays null so endOpenTag is a no-op, and closeCurrentTag can't
          * match "" on the stack.
@@ -411,9 +413,9 @@ export class Parser implements Callbacks {
         if (
             this.htmlMode &&
             name === "form" &&
-            (this.openCounts
-                ? this.openCounts.has("form")
-                : this.stack.includes("form"))
+            !this.isInForeignContext() &&
+            this.isElementOpen("form") &&
+            !this.isElementOpen("template")
         ) {
             this.tagname = "";
             return;
