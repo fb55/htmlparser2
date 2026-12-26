@@ -1098,10 +1098,6 @@ export default class Tokenizer {
     private handleTrailingMarkupDeclaration(endIndex: number): boolean {
         if (this.xmlMode) {
             switch (this.state) {
-                case State.InSpecialComment: {
-                    this.cbs.ontext(this.sectionStart, endIndex);
-                    return true;
-                }
                 case State.BeforeComment:
                 case State.CDATASequence:
                 case State.DeclarationSequence:
