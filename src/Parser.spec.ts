@@ -244,6 +244,27 @@ describe("API", () => {
         expect(isCalled).toBe(true);
     });
 
+    it("should not count an ignored `</>` as part of the next node", () => {
+        const html = "a</>b</><i></>&amp;</i></><!--c-->";
+        const nodes: string[] = [];
+        const handler: Partial<Handler> = {};
+        const parser = new Parser(handler);
+        const add = () => {
+            nodes.push(html.slice(parser.startIndex, parser.endIndex + 1));
+        };
+        handler.onopentag = add;
+        handler.onclosetag = add;
+        handler.ontext = add;
+        handler.oncomment = add;
+
+        for (const character of html) {
+            parser.write(character);
+        }
+        parser.end();
+
+        expect(nodes).toEqual(["a", "b", "<i>", "&amp;", "</i>", "<!--c-->"]);
+    });
+
     it("should parse <__proto__> (#387)", () => {
         const p = new Parser(null);
 

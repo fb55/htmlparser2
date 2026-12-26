@@ -121,6 +121,8 @@ export interface Callbacks {
     onclosetag(start: number, endIndex: number): void;
     oncomment(start: number, endIndex: number, endOffset: number): void;
     ondeclaration(start: number, endIndex: number): void;
+    /** `</>` in HTML, which is ignored. Only its position is of interest. */
+    onemptyclosetag?(endIndex: number): void;
     onend(): void;
     onopentagend(endIndex: number): void;
     onopentagname(start: number, endIndex: number): void;
@@ -603,6 +605,7 @@ export default class Tokenizer {
         } else if (c === CharCodes.Gt) {
             this.state = State.Text;
             if (!this.xmlMode) {
+                this.cbs.onemptyclosetag?.(this.index);
                 this.sectionStart = this.index + 1;
             }
         } else {
