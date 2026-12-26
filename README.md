@@ -87,33 +87,36 @@ That's it?!
 
 All callbacks are optional. The handler object you pass to `Parser` may implement any subset of these:
 
-| Event                                        | Description                                                                                                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `onopentag(name, attribs, isImplied)`        | Opening tag. `attribs` is an object mapping attribute names to values. `isImplied` is `true` when the tag was opened implicitly (HTML mode only). |
-| `onopentagname(name)`                        | Emitted for the tag name as soon as it is available (before attributes are parsed).                                                              |
-| `onattribute(name, value, quote)`            | Attribute. `quote` is `"` / `'` / `null` (unquoted) / `undefined` (no value, e.g. `disabled`).                                                  |
-| `onclosetag(name, isImplied)`                | Closing tag. `isImplied` is `true` when the tag was closed implicitly (HTML mode only).                                                          |
-| `ontext(data)`                               | Text content. May fire multiple times for a single text node.                                                                                    |
-| `oncomment(data)`                            | Comment (content between `<!--` and `-->`).                                                                                                      |
-| `oncdatastart()`                             | Opening of a CDATA section (`<![CDATA[`).                                                                                                        |
-| `oncdataend()`                               | End of a CDATA section (`]]>`).                                                                                                                  |
-| `onprocessinginstruction(name, data)`        | Processing instruction (e.g. `<?xml ...?>`).                                                                                                     |
-| `oncommentend()`                             | Fires after a comment has ended.                                                                                                                 |
-| `onparserinit(parser)`                       | Fires when the parser is initialized or reset.                                                                                                   |
-| `onreset()`                                  | Fires when `parser.reset()` is called.                                                                                                           |
-| `onend()`                                    | Fires when parsing is complete.                                                                                                                  |
-| `onerror(error)`                             | Fires on error.                                                                                                                                  |
+| Event                                 | Description                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onopentag(name, attribs, isImplied)` | Opening tag. `attribs` is an object mapping attribute names to values. `isImplied` is `true` when the tag was opened implicitly (HTML mode only). |
+| `onopentagname(name)`                 | Emitted for the tag name as soon as it is available (before attributes are parsed).                                                               |
+| `onattribute(name, value, quote)`     | Attribute. `quote` is `"` / `'` / `null` (unquoted) / `undefined` (no value, e.g. `disabled`).                                                    |
+| `onclosetag(name, isImplied)`         | Closing tag. `isImplied` is `true` when the tag was closed implicitly (HTML mode only).                                                           |
+| `ontext(data)`                        | Text content. May fire multiple times for a single text node.                                                                                     |
+| `oncomment(data)`                     | Comment (content between `<!--` and `-->`).                                                                                                       |
+| `oncdatastart()`                      | Opening of a CDATA section (`<![CDATA[`). Only with `recognizeCDATA` or `xmlMode`.                                                                |
+| `oncdataend()`                        | End of a CDATA section (`]]>`). Only with `recognizeCDATA` or `xmlMode`.                                                                          |
+| `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`; XML mode only). Also `<!DOCTYPE ...>` in both modes, with a `!`-prefixed name.                        |
+| `oncommentend()`                      | Fires after a comment has ended.                                                                                                                  |
+| `onparserinit(parser)`                | Fires when the parser is initialized or reset.                                                                                                    |
+| `onreset()`                           | Fires when `parser.reset()` is called.                                                                                                            |
+| `onend()`                             | Fires when parsing is complete.                                                                                                                   |
+| `onerror(error)`                      | Fires on error.                                                                                                                                   |
+
+Without `recognizeCDATA` or `xmlMode`, SVG/MathML sends CDATA contents to `ontext`. In HTML, `<![CDATA[` starts a comment ending at the first `>`, except in elements such as `script`, `style` and `textarea`, where the opener itself is text.
 
 ### Parser options
 
-| Option                   | Type      | Default    | Description                                                                                                                                              |
-| ------------------------ | --------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `xmlMode`                | `boolean` | `false`    | Treat the document as XML. This affects entity decoding, self-closing tags, CDATA handling, and more. Set this to `true` for XML, RSS, Atom and RDF feeds. |
-| `decodeEntities`         | `boolean` | `true`     | Decode HTML entities (e.g. `&amp;` -> `&`).                                                                                                              |
-| `lowerCaseTags`          | `boolean` | `!xmlMode` | Lowercase tag names.                                                                                                                                     |
-| `lowerCaseAttributeNames`| `boolean` | `!xmlMode` | Lowercase attribute names.                                                                                                                               |
-| `recognizeSelfClosing`   | `boolean` | `xmlMode`  | Recognize self-closing tags (e.g. `<br/>`). Always enabled in `xmlMode`.                                                                                 |
-| `recognizeCDATA`         | `boolean` | `xmlMode`  | Recognize CDATA sections as text. Always enabled in `xmlMode`.                                                                                           |
+| Option                    | Type      | Default    | Description                                                                                                                                                |
+| ------------------------- | --------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `xmlMode`                 | `boolean` | `false`    | Treat the document as XML. This affects entity decoding, self-closing tags, CDATA handling, and more. Set this to `true` for XML, RSS, Atom and RDF feeds. |
+| `decodeEntities`          | `boolean` | `true`     | Decode HTML entities (e.g. `&amp;` -> `&`).                                                                                                                |
+| `lowerCaseTags`           | `boolean` | `!xmlMode` | Lowercase tag names.                                                                                                                                       |
+| `lowerCaseAttributeNames` | `boolean` | `!xmlMode` | Lowercase attribute names.                                                                                                                                 |
+| `recognizeSelfClosing`    | `boolean` | `xmlMode`  | Recognize self-closing tags (e.g. `<br/>`). Always enabled in `xmlMode`. If set in HTML, `/>` also closes raw-text and RCDATA elements, unlike browsers.   |
+| `recognizeCDATA`          | `boolean` | `xmlMode`  | Recognize CDATA sections as text. Always enabled in `xmlMode`.                                                                                             |
+| `detachStrings`           | `boolean` | `true`     | Copy input slices of 13 or more UTF-16 code units to release their backing input on V8. Other engines may still retain the input. `false` skips copying.   |
 
 ### Usage with streams
 
@@ -157,7 +160,7 @@ const dom = htmlparser2.parseDocument(data, {
 
     // domhandler options
     withStartIndices: true, // Add `startIndex` to each node
-    withEndIndices: true,   // Add `endIndex` to each node
+    withEndIndices: true, // Add `endIndex` to each node
 });
 ```
 
@@ -202,9 +205,7 @@ Use `DomUtils` to modify the tree, and [`dom-serializer`](https://github.com/che
 ```js
 import * as htmlparser2 from "htmlparser2";
 
-const dom = htmlparser2.parseDocument(
-    `<ul><li>Apple</li><li>Orange</li></ul>`,
-);
+const dom = htmlparser2.parseDocument(`<ul><li>Apple</li><li>Orange</li></ul>`);
 
 // Remove the first <li>
 const items = htmlparser2.DomUtils.getElementsByTagName("li", dom);
@@ -250,8 +251,3 @@ html-parser        : 28.6282 ms/file ± 22.6652
 saxes              : 45.7921 ms/file ± 128.691
 html5              : 120.844 ms/file ± 153.944
 ```
-
-## Security contact information
-
-To report a security vulnerability, please use the [Tidelift security contact](https://tidelift.com/security).
-Tidelift will coordinate the fix and disclosure.

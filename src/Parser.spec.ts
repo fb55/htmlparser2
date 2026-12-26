@@ -2,7 +2,79 @@ import { describe, expect, it, vi } from "vitest";
 import { Parser, Tokenizer } from "./index.js";
 import type { Handler } from "./Parser.js";
 
+const arrayIndex = /^\d+$/;
+
+// Count indexed reads, including the moves made by shift/unshift/splice.
+function countArrayReads(parser: Parser, key: string, run: () => void): number {
+    const arrays = parser as unknown as Record<string, string[]>;
+    let reads = 0;
+    arrays[key] = new Proxy(arrays[key], {
+        get(target, property, receiver) {
+            if (typeof property === "string" && arrayIndex.test(property)) {
+                reads++;
+            }
+            return Reflect.get(target, property, receiver);
+        },
+    });
+    run();
+    return reads;
+}
+
+// Record open and close tag events in the order they are emitted.
+function tagEvents(html: string): string[] {
+    const events: string[] = [];
+    new Parser({
+        onopentagname(name) {
+            events.push(`<${name}>`);
+        },
+        onclosetag(name) {
+            events.push(`</${name}>`);
+        },
+    }).end(html);
+    return events;
+}
+
+// Record tag, text and end events in the order they are emitted.
+function recordEvents(events: string[]): Partial<Handler> {
+    return {
+        onopentagname(name) {
+            events.push(`opentagname ${name}`);
+        },
+        onopentag(name, attribs) {
+            events.push(`opentag ${name} ${JSON.stringify(attribs)}`);
+        },
+        onclosetag(name, isImplied) {
+            events.push(`closetag ${name} ${isImplied}`);
+        },
+        ontext(text) {
+            events.push(`text ${text}`);
+        },
+        onend() {
+            events.push("end");
+        },
+    };
+}
+
 describe("API", () => {
+    it("should preserve prototype-named attributes", () => {
+        const onopentag = vi.fn<Handler["onopentag"]>();
+        new Parser({ onopentag }).end(
+            '<div __proto__="first" __proto__="second" constructor="third"></div>',
+        );
+
+        const expected = {
+            ["__proto__"]: "first",
+            constructor: "third",
+        };
+        expect(onopentag).toHaveBeenCalledWith("div", expected, false);
+        const attributes = onopentag.mock.calls[0][1];
+        expect(Object.keys(attributes)).toStrictEqual([
+            "__proto__",
+            "constructor",
+        ]);
+        expect(Object.getPrototypeOf(attributes)).toBe(Object.prototype);
+    });
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {
@@ -143,10 +215,10 @@ describe("API", () => {
     });
 
     it("should update the position when a single tag is spread across multiple chunks", () => {
-        let called = false;
+        let isCalled = false;
         const p = new Parser({
             onopentag() {
-                called = true;
+                isCalled = true;
                 expect(p.startIndex).toBe(0);
                 expect(p.endIndex).toBe(12);
             },
@@ -155,21 +227,21 @@ describe("API", () => {
         p.write("<div ");
         p.write("foo=bar>");
 
-        expect(called).toBe(true);
+        expect(isCalled).toBe(true);
     });
 
     it("should have the correct position for implied opening tags", () => {
-        let called = false;
+        let isCalled = false;
         const p = new Parser({
             onopentag() {
-                called = true;
+                isCalled = true;
                 expect(p.startIndex).toBe(0);
                 expect(p.endIndex).toBe(3);
             },
         });
 
         p.write("</p>");
-        expect(called).toBe(true);
+        expect(isCalled).toBe(true);
     });
 
     it("should parse <__proto__> (#387)", () => {
@@ -178,6 +250,131 @@ describe("API", () => {
         // Should not throw
         p.write("<__proto__>");
     });
+
+    it("should keep an output element inside its button", () => {
+        const html = "<button>Count: <output>7</output></button>";
+        expect(tagEvents(html)).toEqual([
+            "<button>",
+            "<output>",
+            "</output>",
+            "</button>",
+        ]);
+    });
+
+    it("should keep an output element inside its option", () => {
+        const html = "<select><option>A<output>7</output><option>B</select>";
+        expect(tagEvents(html)).toEqual([
+            "<select>",
+            "<option>",
+            "<output>",
+            "</output>",
+            "</option>",
+            "<option>",
+            "</option>",
+            "</select>",
+        ]);
+    });
+
+    it.each(["colgroup", "tbody", "tr"])(
+        "should implicitly close <colgroup> when <%s> opens",
+        (name) => {
+            expect(
+                tagEvents(`<table><colgroup><col><${name}></table>`),
+            ).toEqual([
+                "<table>",
+                "<colgroup>",
+                "<col>",
+                "</col>",
+                "</colgroup>",
+                `<${name}>`,
+                `</${name}>`,
+                "</table>",
+            ]);
+        },
+    );
+
+    it("should implicitly close <option> and <optgroup> when <hr> opens", () => {
+        expect(
+            tagEvents(
+                "<select><option>A<hr><optgroup><option>B<hr><option>C</select>",
+            ),
+        ).toEqual([
+            "<select>",
+            "<option>",
+            "</option>",
+            "<hr>",
+            "</hr>",
+            "<optgroup>",
+            "<option>",
+            "</option>",
+            "</optgroup>",
+            "<hr>",
+            "</hr>",
+            "<option>",
+            "</option>",
+            "</select>",
+        ]);
+    });
+
+    it("should keep <hr> inside an <option> outside a <select>", () => {
+        expect(tagEvents("<select></select><datalist><option>B<hr>")).toEqual([
+            "<select>",
+            "</select>",
+            "<datalist>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "</datalist>",
+        ]);
+    });
+
+    it("should close <option> for <hr> only directly in a <select>", () => {
+        expect(
+            tagEvents(
+                "<select><template><option>A<hr><optgroup><option>B<hr></optgroup><select><option>C<hr></select></template></select>",
+            ),
+        ).toEqual([
+            "<select>",
+            "<template>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "<optgroup>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "</optgroup>",
+            "<select>",
+            "<option>",
+            "</option>",
+            "<hr>",
+            "</hr>",
+            "</select>",
+            "</template>",
+            "</select>",
+        ]);
+    });
+
+    it.each(["svg", "math"])(
+        "should keep a nested <colgroup> nested inside <%s>",
+        (root) => {
+            expect(
+                tagEvents(
+                    `<${root}><colgroup><colgroup></colgroup></colgroup>`,
+                ),
+            ).toEqual([
+                `<${root}>`,
+                "<colgroup>",
+                "<colgroup>",
+                "</colgroup>",
+                "</colgroup>",
+                `</${root}>`,
+            ]);
+        },
+    );
 
     it("should implicitly close table sections when another section opens", () => {
         const onopentagname = vi.fn();
@@ -196,6 +393,56 @@ describe("API", () => {
             ([name]) => name === "tbody",
         );
         expect(tfootClose).toBeLessThan(tbodyOpen);
+    });
+
+    it("should close an open <p> when a block element that implies closing starts", () => {
+        const onopentag = vi.fn();
+        const onclosetag = vi.fn();
+
+        new Parser({ onopentag, onclosetag }).end(
+            "<p>text<hgroup>inner</hgroup>",
+        );
+
+        expect(onclosetag).toHaveBeenCalledWith("p", true);
+        const pClose = onclosetag.mock.calls.findIndex(
+            ([name]) => name === "p",
+        );
+        const hgroupOpen = onopentag.mock.calls.findIndex(
+            ([name]) => name === "hgroup",
+        );
+        expect(pClose).toBeLessThan(hgroupOpen);
+    });
+
+    it("should close an open <p> when <listing> starts", () => {
+        expect(tagEvents("<p>text<listing>inner")).toEqual([
+            "<p>",
+            "</p>",
+            "<listing>",
+            "</listing>",
+        ]);
+    });
+
+    it("should close an open <p> together with the previous list item", () => {
+        expect(
+            tagEvents("<ul><li><p>a<li>b</ul><dl><dt><p>c<dd>d</dl>"),
+        ).toEqual([
+            "<ul>",
+            "<li>",
+            "<p>",
+            "</p>",
+            "</li>",
+            "<li>",
+            "</li>",
+            "</ul>",
+            "<dl>",
+            "<dt>",
+            "<p>",
+            "</p>",
+            "</dt>",
+            "<dd>",
+            "</dd>",
+            "</dl>",
+        ]);
     });
 
     it("should implicitly close <tbody> when <thead> opens", () => {
@@ -234,6 +481,330 @@ describe("API", () => {
         );
         expect(tdClose).toBeLessThan(thOpen);
     });
+
+    it.each(["div", "svg", "a"])(
+        "should do linear stack work for nested %s elements",
+        (name) => {
+            const depth = 500;
+            const parser = new Parser({}, { xmlMode: name === "a" });
+            const input =
+                `<${name}>`.repeat(depth) + `</${name}>`.repeat(depth);
+            const reads = countArrayReads(parser, "stack", () =>
+                parser.end(input),
+            );
+            expect(reads).toBeLessThan(depth * 10);
+        },
+    );
+
+    it("should do linear work on the foreign context stack", () => {
+        const depth = 500;
+        const parser = new Parser({});
+        const reads = countArrayReads(parser, "foreignContext", () =>
+            parser.end("<svg>".repeat(depth) + "</svg>".repeat(depth)),
+        );
+        expect(reads).toBeLessThan(depth * 10);
+    });
+
+    it.each([
+        ["end tags nobody opened", "<div>", "</span>"],
+        ["repeated form tags", "<div>", "<form>"],
+        ["SVG-cased names in an integration point", "<div>", "<clippath>"],
+    ])("should do linear stack work for %s", (_, open, next) => {
+        const depth = 500;
+        const parser = new Parser({});
+        const prefix = next === "<clippath>" ? "<svg><foreignObject>" : "";
+        const input = prefix + open.repeat(depth) + next.repeat(depth);
+        const reads = countArrayReads(parser, "stack", () => parser.end(input));
+        expect(reads).toBeLessThan(depth * 10);
+    });
+
+    it("should stop closing elements when reset at the end of the input", () => {
+        const closed: string[] = [];
+        const parser = new Parser({
+            onclosetag(name) {
+                closed.push(name);
+                if (name === "b") parser.reset();
+            },
+        });
+        parser.end("<a><b><c>");
+        expect(closed).toStrictEqual(["c", "b"]);
+    });
+
+    it.each(["abc", "<!--ab", "&amp"])(
+        "should only handle the end of %s once after pause/resume",
+        (input) => {
+            const events: string[] = [];
+            const parser = new Parser({
+                ontext(data) {
+                    events.push(data);
+                    parser.pause();
+                },
+                oncomment(data) {
+                    events.push(data);
+                    parser.pause();
+                },
+                onend() {
+                    events.push("end");
+                },
+            });
+            parser.end(input);
+            parser.resume();
+            const first = [...events];
+            parser.resume();
+            expect(events).toStrictEqual(first);
+            expect(events.filter((event) => event === "end")).toHaveLength(1);
+            parser.reset();
+            parser.end("next");
+            parser.resume();
+            expect(events.slice(first.length)).toStrictEqual(["next", "end"]);
+        },
+    );
+
+    it("should not parse an entity suffix again after end", () => {
+        const events: string[] = [];
+        const parser = new Parser({
+            ontext: (data) => {
+                events.push(data);
+            },
+            onend: () => {
+                events.push("end");
+            },
+        });
+        parser.end("&timesbar");
+        expect(events).toStrictEqual(["×", "bar", "end"]);
+        parser.resume();
+        expect(events).toStrictEqual(["×", "bar", "end"]);
+    });
+
+    it("should deliver queued text when an open tag callback ends the parser during resume", () => {
+        const texts: string[] = [];
+        const parser = new Parser({
+            onopentagname() {
+                parser.end();
+            },
+            ontext(data) {
+                texts.push(data);
+            },
+        });
+        parser.pause();
+        parser.write("<p");
+        parser.write(">inside");
+        parser.write("one");
+        parser.write("two");
+
+        expect(() => parser.resume()).not.toThrow();
+        expect(texts).toStrictEqual(["inside", "one", "two"]);
+    });
+
+    it("should release buffered chunks in linear work at end of input", () => {
+        const parser = new Parser({});
+        const state = parser as unknown as { buffers: string[] };
+        const count = 32;
+        for (let index = 0; index < count; index++) parser.write("");
+
+        let reads = 0;
+        state.buffers = new Proxy(state.buffers, {
+            get(target, key, receiver) {
+                reads++;
+                return Reflect.get(target, key, receiver);
+            },
+        });
+        parser.end();
+        expect(reads).toBeLessThanOrEqual(3 * count);
+        expect(state.buffers).toHaveLength(1);
+    });
+
+    it("should release the chunks of an unfinished processing instruction at the end", () => {
+        const texts: string[] = [];
+        const parser = new Parser(
+            {
+                ontext(data) {
+                    texts.push(data);
+                },
+            },
+            { xmlMode: true },
+        );
+        const { buffers } = parser as unknown as Record<string, string[]>;
+        parser.write("a<?xml ");
+        parser.write("data");
+        parser.end("more");
+        expect(texts).toStrictEqual(["a"]);
+        expect(buffers).toStrictEqual(["more"]);
+    });
+
+    it.each([false, true])(
+        "should keep the chunks written after a reset in a trailing callback (paused: %s)",
+        (paused) => {
+            const names: string[] = [];
+            const parser = new Parser({
+                onopentagname(name) {
+                    names.push(name);
+                },
+                oncomment() {
+                    parser.reset();
+                    parser.write("<a");
+                    parser.write("b");
+                    if (paused) {
+                        parser.pause();
+                        parser.end(">");
+                    }
+                },
+            });
+            parser.end("<!--note");
+            if (paused) parser.resume();
+            else parser.end(">");
+            expect(names).toStrictEqual(["ab"]);
+        },
+    );
+
+    it("should parse chunks queued after reset in a callback", () => {
+        const texts: string[] = [];
+        const parser = new Parser({
+            ontext(text) {
+                texts.push(text);
+                if (text === "first") parser.reset();
+                else if (text === "second") parser.pause();
+            },
+        });
+        parser.write("first");
+        parser.write("second");
+        parser.write("third");
+        parser.resume();
+        parser.end();
+        expect(texts).toStrictEqual(["first", "second", "third"]);
+    });
+
+    it("should stop closing elements after reset in onclosetag", () => {
+        const closed: string[] = [];
+        const parser = new Parser({
+            onclosetag(name) {
+                closed.push(name);
+                if (name === "c") parser.reset();
+            },
+        });
+        parser.write("<a><b><c></a>");
+        expect(closed).toStrictEqual(["c"]);
+    });
+
+    it("should drop the pending tag after reset in an implied close", () => {
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser({
+            ...handler,
+            onclosetag(name, isImplied) {
+                handler.onclosetag?.(name, isImplied);
+                if (name === "li") parser.reset();
+            },
+        });
+        parser.write("<ul><li><li>");
+        expect(events.at(-1)).toBe("closetag li true");
+
+        const fresh: string[] = [];
+        new Parser(recordEvents(fresh)).end("<b>x</b>");
+        events.length = 0;
+        parser.end("<b>x</b>");
+        expect(events).toStrictEqual(fresh);
+    });
+
+    it.each([false, true])(
+        "should drop the pending tag when an implied close resets and writes (paused: %s)",
+        (paused) => {
+            const events: string[] = [];
+            const handler = recordEvents(events);
+            let resets = 0;
+            const parser = new Parser({
+                ...handler,
+                onclosetag(name, isImplied) {
+                    handler.onclosetag?.(name, isImplied);
+                    if (name !== "li" || resets++ > 0) return;
+                    events.length = 0;
+                    parser.reset();
+                    if (paused) parser.pause();
+                    parser.write("<li>x");
+                },
+            });
+            parser.write("<ul><li><li>");
+            if (paused) parser.resume();
+            parser.end("</li>");
+
+            const fresh: string[] = [];
+            new Parser(recordEvents(fresh)).end("<li>x</li>");
+            expect(events).toStrictEqual(fresh);
+        },
+    );
+
+    it("should drop the pending tag when onopentagname resets and writes", () => {
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        const parser = new Parser({
+            ...handler,
+            onopentagname(name) {
+                handler.onopentagname?.(name);
+                if (name !== "a") return;
+                events.length = 0;
+                parser.reset();
+                parser.write('<b id="1" ');
+            },
+        });
+        parser.write("<a>");
+        parser.end(">x</b>");
+
+        const fresh: string[] = [];
+        new Parser(recordEvents(fresh)).end('<b id="1" >x</b>');
+        expect(events).toStrictEqual(fresh);
+    });
+
+    it("should keep the rest of a write paused after onopentagname resets", () => {
+        const events: string[] = [];
+        const handler = recordEvents(events);
+        let wasPaused = false;
+        const parser = new Parser({
+            ...handler,
+            onopentagname(name) {
+                handler.onopentagname?.(name);
+                if (name !== "a") return;
+                events.length = 0;
+                parser.reset();
+                parser.write("<b>x</b><i>y</i>");
+            },
+            onclosetag(name, isImplied) {
+                handler.onclosetag?.(name, isImplied);
+                if (name === "b" && !wasPaused) {
+                    wasPaused = true;
+                    parser.pause();
+                }
+            },
+        });
+        parser.write("<a>");
+        parser.resume();
+        parser.end();
+
+        const fresh: string[] = [];
+        new Parser(recordEvents(fresh)).end("<b>x</b><i>y</i>");
+        expect(events).toStrictEqual(fresh);
+    });
+
+    it.each(["<b>&foo", "&timesbar"])(
+        "should not repeat trailing text when an implied close calls parseComplete(%s)",
+        (next) => {
+            const events: string[] = [];
+            const handler = recordEvents(events);
+            const parser = new Parser({
+                ...handler,
+                onclosetag(name, isImplied) {
+                    handler.onclosetag?.(name, isImplied);
+                    if (name !== "li") return;
+                    events.length = 0;
+                    parser.parseComplete(next);
+                },
+            });
+            parser.write("<ul><li><li>");
+
+            const fresh: string[] = [];
+            new Parser(recordEvents(fresh)).end(next);
+            expect(events).toStrictEqual(fresh);
+        },
+    );
 
     it("should support custom tokenizer", () => {
         class CustomTokenizer extends Tokenizer {}

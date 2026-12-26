@@ -13,17 +13,26 @@ const formTags = new Set([
 ]);
 const pTag = new Set(["p"]);
 const headingTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
-const tableSectionTags = new Set(["thead", "tbody", "tfoot", "tr", "td", "th"]);
-const ddtTags = new Set(["dd", "dt"]);
+const tableSectionTags = new Set([
+    "colgroup",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "td",
+    "th",
+]);
+const ddtTags = new Set(["dd", "dt", "p"]);
 const rtpTags = new Set(["rt", "rp"]);
 
 const impliesCloseMap = new Map<string, Set<string>>([
-    ["tr", new Set(["tr", "th", "td"])],
+    ["colgroup", new Set(["colgroup"])],
+    ["tr", new Set(["colgroup", "tr", "th", "td"])],
     ["th", new Set(["th", "td"])],
     ["td", new Set(["thead", "th", "td"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
-    ["li", new Set(["li"])],
+    ["li", new Set(["li", "p"])],
     ["p", pTag],
     ["h1", headingTags],
     ["h2", headingTags],
@@ -33,7 +42,6 @@ const impliesCloseMap = new Map<string, Set<string>>([
     ["h6", headingTags],
     ["select", formTags],
     ["input", formTags],
-    ["output", formTags],
     ["button", formTags],
     ["datalist", formTags],
     ["textarea", formTags],
@@ -45,7 +53,10 @@ const impliesCloseMap = new Map<string, Set<string>>([
     ["article", pTag],
     ["aside", pTag],
     ["blockquote", pTag],
+    ["center", pTag],
     ["details", pTag],
+    ["dialog", pTag],
+    ["dir", pTag],
     ["div", pTag],
     ["dl", pTag],
     ["fieldset", pTag],
@@ -54,14 +65,21 @@ const impliesCloseMap = new Map<string, Set<string>>([
     ["footer", pTag],
     ["form", pTag],
     ["header", pTag],
-    ["hr", pTag],
+    ["hgroup", pTag],
+    ["hr", new Set(["p", "option", "optgroup"])],
+    ["listing", pTag],
     ["main", pTag],
+    ["menu", pTag],
     ["nav", pTag],
     ["ol", pTag],
+    ["plaintext", pTag],
     ["pre", pTag],
+    ["search", pTag],
     ["section", pTag],
+    ["summary", pTag],
     ["table", pTag],
     ["ul", pTag],
+    ["xmp", pTag],
     ["rt", rtpTags],
     ["rp", rtpTags],
     ["thead", tableSectionTags],
@@ -153,6 +171,9 @@ const svgTagNameAdjustments = new Map<string, string>([
     ["textpath", "textPath"],
 ]);
 
+// Keep ordinary shallow documents out of the per-name bookkeeping.
+const STACK_SCAN_LIMIT = 64;
+
 const enum ForeignContext {
     None,
     Svg,
@@ -203,6 +224,16 @@ export interface ParserOptions {
      * @default xmlMode
      */
     recognizeSelfClosing?: boolean;
+
+    /**
+     * Copy every string of 13 or more characters cut from the input chunk (tag and attribute names, text, attribute
+     * values, comments, CDATA, declarations and processing instructions) out of it. V8 lets such a slice share the
+     * chunk's memory, so keeping one would keep the whole chunk alive. The copy targets V8; JavaScriptCore and
+     * SpiderMonkey also let slices share memory, and the copy may not detach them there.
+     * Set to `false` to skip the copy when strings are not kept beyond the document.
+     * @default true
+     */
+    detachStrings?: boolean;
 
     /**
      * Allows the default tokenizer to be overwritten.
@@ -270,10 +301,6 @@ const reNameEnd = /\s|\//;
  * Incremental parser implementation.
  */
 export class Parser implements Callbacks {
-    /** The start index of the last event. */
-    startIndex = 0;
-    /** The end index of the last event. */
-    endIndex = 0;
     /**
      * Store the start index of the current open tag,
      * so we can update the start index for attributes.
@@ -285,6 +312,12 @@ export class Parser implements Callbacks {
     private attribvalue = "";
     private attribs: null | { [key: string]: string } = null;
     private readonly stack: string[] = [];
+    /**
+     * How many elements of each name `stack` holds, kept once the stack is
+     * deeper than `STACK_SCAN_LIMIT`. Asking whether a name is open is then
+     * one lookup instead of a scan of every open element.
+     */
+    private openCounts: Map<string, number> | null = null;
     private readonly foreignContext: ForeignContext[];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
@@ -302,6 +335,12 @@ export class Parser implements Callbacks {
     private writeIndex = 0;
     /** Indicates whether the parser has finished running / `.end` has been called. */
     private ended = false;
+    /** Counts `reset()` calls, so a callback's reset can be detected. */
+    private resets = 0;
+    /** The start index of the last event. */
+    startIndex = 0;
+    /** The end index of the last event. */
+    endIndex = 0;
 
     constructor(
         cbs?: Partial<Handler> | null,
@@ -321,6 +360,226 @@ export class Parser implements Callbacks {
         );
         this.foreignContext = [ForeignContext.None];
         this.cbs.onparserinit?.(this);
+    }
+
+    /**
+     * Read a tag name from the buffer.
+     *
+     * When `lowerCaseTagNames` is enabled (the default in HTML mode), the name
+     * is lowercased and may be adjusted for SVG casing or the `image` → `img`
+     * alias.
+     * @param start Start index of the tag name in the buffer.
+     * @param endIndex End index of the tag name in the buffer.
+     */
+    private readTagName(start: number, endIndex: number): string {
+        const name = this.lowerCaseTagNames
+            ? this.getSlice(start, endIndex).toLowerCase()
+            : this.getSlice(start, endIndex);
+
+        if (!(this.lowerCaseTagNames && this.htmlMode)) {
+            return name;
+        }
+
+        if (
+            this.foreignContext[this.foreignContext.length - 1] ===
+            ForeignContext.Svg
+        ) {
+            return svgTagNameAdjustments.get(name) ?? name;
+        }
+
+        /*
+         * Closing tags for SVG elements inside HTML integration points
+         * (e.g. </foreignObject> while inside its own content) need case
+         * adjustment so the name matches what was pushed to the stack.
+         * `foreignContext.length > 1` means a foreign ancestor exists —
+         * the base [None] entry plus at least one pushed context.
+         */
+        if (this.foreignContext.length > 1) {
+            const adjusted = svgTagNameAdjustments.get(name);
+            if (
+                adjusted !== undefined &&
+                (this.openCounts
+                    ? this.openCounts.has(adjusted)
+                    : this.stack.includes(adjusted))
+            ) {
+                return adjusted;
+            }
+        }
+
+        if (!this.isInForeignContext()) {
+            return name === "image" ? "img" : name;
+        }
+
+        return name;
+    }
+
+    private emitOpenTag(name: string) {
+        this.openTagStart = this.startIndex;
+        this.tagname = name;
+
+        /*
+         * The spec ignores a second <form> when one is already open.
+         * Setting tagname to "" suppresses all downstream effects: attribs
+         * stays null so endOpenTag is a no-op, and closeCurrentTag can't
+         * match "" on the stack.
+         */
+        if (
+            this.impliesCloseEnabled &&
+            name === "form" &&
+            (this.openCounts
+                ? this.openCounts.has("form")
+                : this.stack.includes("form"))
+        ) {
+            this.tagname = "";
+            return;
+        }
+
+        const { resets } = this;
+        const impliesClose = this.impliesCloseEnabled && impliesCloseMap.get(name);
+
+        if (impliesClose) {
+            while (
+                this.stack.length > 0 &&
+                impliesClose.has(this.stack[this.stack.length - 1]) &&
+                // The HTML table rule doesn't apply to an SVG or MathML `colgroup`.
+                !(
+                    this.stack[this.stack.length - 1] === "colgroup" &&
+                    this.isInForeignContext()
+                ) &&
+                // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
+                (name !== "hr" ||
+                    this.stack[this.stack.length - 1] === "p" ||
+                    this.stack[this.stack.length - 2] === "select" ||
+                    (this.stack[this.stack.length - 2] === "optgroup" &&
+                        this.stack[this.stack.length - 3] === "select"))
+            ) {
+                this.popElement(true);
+                // A callback may have reset the parser.
+                if (this.resets !== resets) return;
+            }
+        }
+        if (!this.isVoidElement(name)) {
+            this.stack.push(name);
+            if (this.openCounts) {
+                this.openCounts.set(name, (this.openCounts.get(name) ?? 0) + 1);
+            } else if (this.stack.length > STACK_SCAN_LIMIT) {
+                this.openCounts = new Map();
+                for (const open of this.stack) {
+                    this.openCounts.set(
+                        open,
+                        (this.openCounts.get(open) ?? 0) + 1,
+                    );
+                }
+            }
+
+            if (this.htmlMode) {
+                if (name === "svg") {
+                    this.foreignContext.push(ForeignContext.Svg);
+                } else if (name === "math") {
+                    this.foreignContext.push(ForeignContext.MathML);
+                } else if (htmlIntegrationElements.has(name)) {
+                    this.foreignContext.push(ForeignContext.None);
+                }
+            }
+        }
+        this.cbs.onopentagname?.(name);
+        if (this.cbs.onopentag && this.resets === resets) this.attribs = {};
+    }
+
+    private endOpenTag(isImplied: boolean) {
+        this.startIndex = this.openTagStart;
+
+        if (this.attribs) {
+            this.cbs.onopentag?.(this.tagname, this.attribs, isImplied);
+            this.attribs = null;
+        }
+        if (this.cbs.onclosetag && this.isVoidElement(this.tagname)) {
+            this.cbs.onclosetag(this.tagname, true);
+        }
+
+        this.tagname = "";
+    }
+
+    /**
+     * Pop the top element off the stack, emit a close event, and maintain
+     * the open-name counts and the foreign context stack.
+     * @param isImplied Whether this close is implied (not from an explicit end tag).
+     */
+    private popElement(isImplied: boolean): void {
+        // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
+        const element = this.stack.pop()!;
+        if (this.openCounts) {
+            const count = this.openCounts.get(element) ?? 0;
+            if (count > 1) {
+                this.openCounts.set(element, count - 1);
+            } else {
+                this.openCounts.delete(element);
+            }
+        }
+        if (
+            this.htmlMode &&
+            (foreignContextElements.has(element) ||
+                htmlIntegrationElements.has(element))
+        ) {
+            this.foreignContext.pop();
+        }
+        this.cbs.onclosetag?.(element, isImplied);
+    }
+
+    private closeCurrentTag(isOpenImplied: boolean) {
+        const name = this.tagname;
+        this.endOpenTag(isOpenImplied);
+
+        // Self-closing tags will be on the top of the stack
+        if (this.stack[this.stack.length - 1] === name) {
+            this.popElement(!isOpenImplied);
+        }
+    }
+
+    private getInstructionName(value: string) {
+        const index = value.search(reNameEnd);
+        let name = index < 0 ? value : this.detach(value.substr(0, index));
+
+        if (this.lowerCaseTagNames) {
+            name = name.toLowerCase();
+        }
+
+        return name;
+    }
+
+    private getSlice(start: number, end: number) {
+        if (start === end) {
+            return "";
+        }
+
+        while (start - this.bufferOffset >= this.buffers[0].length) {
+            this.shiftBuffer();
+        }
+
+        let slice = this.buffers[0].slice(
+            start - this.bufferOffset,
+            end - this.bufferOffset,
+        );
+
+        while (end - this.bufferOffset > this.buffers[0].length) {
+            this.shiftBuffer();
+            slice += this.buffers[0].slice(0, end - this.bufferOffset);
+        }
+
+        return this.detach(slice);
+    }
+
+    private detach(slice: string) {
+        // V8 copies slices shorter than 13 characters; slicing a prefixed copy detaches longer ones from their source.
+        return slice.length < 13 || this.options.detachStrings === false
+            ? slice
+            : ` ${slice}`.slice(1);
+    }
+
+    private shiftBuffer(): void {
+        this.bufferOffset += this.buffers[0].length;
+        this.writeIndex--;
+        this.buffers.shift();
     }
 
     // Tokenizer event handlers
@@ -350,7 +609,30 @@ export class Parser implements Callbacks {
 
     /** @internal */
     isInForeignContext(): boolean {
-        return this.foreignContext[0] !== ForeignContext.None;
+        return (
+            this.foreignContext[this.foreignContext.length - 1] !==
+            ForeignContext.None
+        );
+    }
+
+    /**
+     * Whether the current node is an SVG or MathML element. Unlike
+     * `isInForeignContext`, this is also true for an HTML integration point
+     * itself (e.g. `foreignObject`). It decides whether `<![CDATA[` starts a
+     * CDATA section.
+     * @internal
+     */
+    isCurrentNodeForeign(): boolean {
+        if (
+            this.foreignContext.length > 1 &&
+            htmlIntegrationElements.has(this.stack[this.stack.length - 1])
+        ) {
+            return (
+                this.foreignContext[this.foreignContext.length - 2] !==
+                ForeignContext.None
+            );
+        }
+        return this.isInForeignContext();
     }
 
     /**
@@ -363,49 +645,6 @@ export class Parser implements Callbacks {
     }
 
     /**
-     * Read a tag name from the buffer.
-     *
-     * When `lowerCaseTagNames` is enabled (the default in HTML mode), the name
-     * is lowercased and may be adjusted for SVG casing or the `image` → `img`
-     * alias.
-     * @param start Start index of the tag name in the buffer.
-     * @param endIndex End index of the tag name in the buffer.
-     */
-    private readTagName(start: number, endIndex: number): string {
-        const name = this.lowerCaseTagNames
-            ? this.getSlice(start, endIndex).toLowerCase()
-            : this.getSlice(start, endIndex);
-
-        if (!(this.lowerCaseTagNames && this.htmlMode)) {
-            return name;
-        }
-
-        if (this.foreignContext[0] === ForeignContext.Svg) {
-            return svgTagNameAdjustments.get(name) ?? name;
-        }
-
-        /*
-         * Closing tags for SVG elements inside HTML integration points
-         * (e.g. </foreignObject> while inside its own content) need case
-         * adjustment so the name matches what was pushed to the stack.
-         * `foreignContext.length > 1` means a foreign ancestor exists —
-         * the base [None] entry plus at least one pushed context.
-         */
-        if (this.foreignContext.length > 1) {
-            const adjusted = svgTagNameAdjustments.get(name);
-            if (adjusted !== undefined && this.stack.includes(adjusted)) {
-                return adjusted;
-            }
-        }
-
-        if (!this.isInForeignContext()) {
-            return name === "image" ? "img" : name;
-        }
-
-        return name;
-    }
-
-    /**
      * @param start Start index for the current parser event.
      * @param endIndex End index for the current parser event.
      * @internal
@@ -413,59 +652,6 @@ export class Parser implements Callbacks {
     onopentagname(start: number, endIndex: number): void {
         this.endIndex = endIndex;
         this.emitOpenTag(this.readTagName(start, endIndex));
-    }
-
-    private emitOpenTag(name: string) {
-        this.openTagStart = this.startIndex;
-        this.tagname = name;
-
-        /*
-         * The spec ignores a second <form> when one is already open.
-         * Setting tagname to "" suppresses all downstream effects: attribs
-         * stays null so endOpenTag is a no-op, and closeCurrentTag can't
-         * match "" on the stack.
-         */
-        if (this.impliesCloseEnabled && name === "form" && this.stack.includes("form")) {
-            this.tagname = "";
-            return;
-        }
-
-        const impliesClose = this.impliesCloseEnabled && impliesCloseMap.get(name);
-
-        if (impliesClose) {
-            while (this.stack.length > 0 && impliesClose.has(this.stack[0])) {
-                this.popElement(true);
-            }
-        }
-        if (!this.isVoidElement(name)) {
-            this.stack.unshift(name);
-
-            if (this.htmlMode) {
-                if (name === "svg") {
-                    this.foreignContext.unshift(ForeignContext.Svg);
-                } else if (name === "math") {
-                    this.foreignContext.unshift(ForeignContext.MathML);
-                } else if (htmlIntegrationElements.has(name)) {
-                    this.foreignContext.unshift(ForeignContext.None);
-                }
-            }
-        }
-        this.cbs.onopentagname?.(name);
-        if (this.cbs.onopentag) this.attribs = {};
-    }
-
-    private endOpenTag(isImplied: boolean) {
-        this.startIndex = this.openTagStart;
-
-        if (this.attribs) {
-            this.cbs.onopentag?.(this.tagname, this.attribs, isImplied);
-            this.attribs = null;
-        }
-        if (this.cbs.onclosetag && this.isVoidElement(this.tagname)) {
-            this.cbs.onclosetag(this.tagname, true);
-        }
-
-        this.tagname = "";
     }
 
     /**
@@ -490,12 +676,16 @@ export class Parser implements Callbacks {
         const name = this.readTagName(start, endIndex);
 
         if (!this.isVoidElement(name)) {
-            const pos = this.stack.indexOf(name);
+            const pos =
+                this.openCounts && !this.openCounts.has(name)
+                    ? -1
+                    : this.stack.lastIndexOf(name);
             if (pos !== -1) {
-                for (let index = 0; index < pos; index++) {
+                // A callback may have reset the stack.
+                while (this.stack.length > pos + 1) {
                     this.popElement(true);
                 }
-                this.popElement(false);
+                if (this.stack.length === pos + 1) this.popElement(false);
             } else if (this.impliesCloseEnabled && name === "p") {
                 // Implicit open before close
                 this.emitOpenTag("p");
@@ -526,34 +716,6 @@ export class Parser implements Callbacks {
         } else {
             // Ignore the fact that the tag is self-closing.
             this.onopentagend(endIndex);
-        }
-    }
-
-    /**
-     * Pop the top element off the stack, emit a close event, and maintain
-     * the foreign context stack.
-     * @param implied Whether this close is implied (not from an explicit end tag).
-     */
-    private popElement(implied: boolean): void {
-        // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
-        const element = this.stack.shift()!;
-        if (
-            this.htmlMode &&
-            (foreignContextElements.has(element) ||
-                htmlIntegrationElements.has(element))
-        ) {
-            this.foreignContext.shift();
-        }
-        this.cbs.onclosetag?.(element, implied);
-    }
-
-    private closeCurrentTag(isOpenImplied: boolean) {
-        const name = this.tagname;
-        this.endOpenTag(isOpenImplied);
-
-        // Self-closing tags will be on the top of the stack
-        if (this.stack[0] === name) {
-            this.popElement(!isOpenImplied);
         }
     }
 
@@ -609,20 +771,18 @@ export class Parser implements Callbacks {
         );
 
         if (this.attribs && !Object.hasOwn(this.attribs, this.attribname)) {
-            this.attribs[this.attribname] = this.attribvalue;
+            if (this.attribname === "__proto__") {
+                Object.defineProperty(this.attribs, this.attribname, {
+                    value: this.attribvalue,
+                    writable: true,
+                    enumerable: true,
+                    configurable: true,
+                });
+            } else {
+                this.attribs[this.attribname] = this.attribvalue;
+            }
         }
         this.attribvalue = "";
-    }
-
-    private getInstructionName(value: string) {
-        const index = value.search(reNameEnd);
-        let name = index < 0 ? value : value.substr(0, index);
-
-        if (this.lowerCaseTagNames) {
-            name = name.toLowerCase();
-        }
-
-        return name;
     }
 
     /**
@@ -699,7 +859,7 @@ export class Parser implements Callbacks {
             this.cbs.oncdatastart?.();
             this.cbs.ontext?.(value);
             this.cbs.oncdataend?.();
-        } else if (this.isInForeignContext()) {
+        } else if (this.isCurrentNodeForeign()) {
             this.cbs.ontext?.(value);
         } else {
             this.cbs.oncomment?.(`[CDATA[${value}]]`);
@@ -712,10 +872,22 @@ export class Parser implements Callbacks {
 
     /** @internal */
     onend(): void {
+        // A trailing callback can reset or pause the parser before cleanup.
+        if (this.ended && this.tokenizer.running && this.writeIndex > 1) {
+            // Keep the current tokenizer chunk and any chunks queued for resume().
+            const released = this.buffers.splice(0, this.writeIndex - 1);
+            for (const chunk of released) {
+                this.bufferOffset += chunk.length;
+            }
+            this.writeIndex = 1;
+        }
+
         if (this.cbs.onclosetag) {
             // Set the end index for all remaining tags
             this.endIndex = this.startIndex;
-            for (let index = 0; index < this.stack.length; index++) {
+            for (let index = this.stack.length - 1; index >= 0; index--) {
+                // A callback may have reset the parser.
+                if (index >= this.stack.length) break;
                 this.cbs.onclosetag(this.stack[index], true);
             }
         }
@@ -726,6 +898,7 @@ export class Parser implements Callbacks {
      * Resets the parser to a blank state, ready to parse a new HTML document
      */
     reset(): void {
+        this.resets++;
         this.cbs.onreset?.();
         this.tokenizer.reset();
         this.tagname = "";
@@ -733,6 +906,7 @@ export class Parser implements Callbacks {
         this.attribvalue = "";
         this.attribs = null;
         this.stack.length = 0;
+        this.openCounts = null;
         this.startIndex = 0;
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);
@@ -754,34 +928,6 @@ export class Parser implements Callbacks {
         this.end(data);
     }
 
-    private getSlice(start: number, end: number) {
-        if (start === end) {
-            return "";
-        }
-
-        while (start - this.bufferOffset >= this.buffers[0].length) {
-            this.shiftBuffer();
-        }
-
-        let slice = this.buffers[0].slice(
-            start - this.bufferOffset,
-            end - this.bufferOffset,
-        );
-
-        while (end - this.bufferOffset > this.buffers[0].length) {
-            this.shiftBuffer();
-            slice += this.buffers[0].slice(0, end - this.bufferOffset);
-        }
-
-        return slice;
-    }
-
-    private shiftBuffer(): void {
-        this.bufferOffset += this.buffers[0].length;
-        this.writeIndex--;
-        this.buffers.shift();
-    }
-
     /**
      * Parses a chunk of data and calls the corresponding callbacks.
      * @param chunk Chunk to parse.
@@ -794,8 +940,9 @@ export class Parser implements Callbacks {
 
         this.buffers.push(chunk);
         if (this.tokenizer.running) {
-            this.tokenizer.write(chunk);
+            // Count the chunk first, as a callback may call `reset()`.
             this.writeIndex++;
+            this.tokenizer.write(chunk);
         }
     }
 

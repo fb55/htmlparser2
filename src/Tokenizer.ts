@@ -1,8 +1,10 @@
+/* eslint-disable unicorn/prefer-includes-over-repeated-comparisons -- Keep hot ASCII comparisons allocation free. */
+/* eslint-disable unicorn/no-break-in-nested-loop -- Keep the tokenizer state dispatch inline in its character-processing loop. */
+
 import {
     DecodingMode,
-    EntityDecoder,
-    htmlDecodeTree,
-    xmlDecodeTree,
+    HtmlEntityDecoder,
+    XmlEntityDecoder,
 } from "entities/decode";
 
 const enum CharCodes {
@@ -127,6 +129,7 @@ export interface Callbacks {
     ontext(start: number, endIndex: number): void;
     ontextentity(codepoint: number, endIndex: number): void;
     isInForeignContext?(): boolean;
+    isCurrentNodeForeign?(): boolean;
 }
 
 /**
@@ -193,69 +196,45 @@ export default class Tokenizer {
     private baseState = State.Text;
     /** For special parsing behavior inside of script and style tags. */
     private isSpecial = false;
-    /** Indicates whether the tokenizer has been paused. */
-    running = true;
     /** The offset of the current buffer. */
     private offset = 0;
 
     private readonly xmlMode: boolean;
     private readonly decodeEntities: boolean;
     private readonly recognizeSelfClosing: boolean;
-    private readonly entityDecoder: EntityDecoder;
+    private readonly recognizeCDATA: boolean;
+    private readonly entityDecoder: HtmlEntityDecoder | XmlEntityDecoder;
+
+    private currentSequence: Uint8Array = Sequences.Empty;
+    private sequenceIndex = 0;
+    /** Indicates whether the end of the input has been handled. */
+    private finished = false;
+    /** Counts `reset()` calls, so a callback's reset can be detected. */
+    private resets = 0;
+    /** Indicates whether the tokenizer has been paused. */
+    running = true;
 
     constructor(
         {
             xmlMode = false,
             decodeEntities = true,
             recognizeSelfClosing = xmlMode,
+            recognizeCDATA = xmlMode,
         }: {
             xmlMode?: boolean;
             decodeEntities?: boolean;
             recognizeSelfClosing?: boolean;
+            recognizeCDATA?: boolean;
         },
         private readonly cbs: Callbacks,
     ) {
         this.xmlMode = xmlMode;
         this.decodeEntities = decodeEntities;
         this.recognizeSelfClosing = recognizeSelfClosing;
-        this.entityDecoder = new EntityDecoder(
-            xmlMode ? xmlDecodeTree : htmlDecodeTree,
-            (cp, consumed) => this.emitCodePoint(cp, consumed),
-        );
-    }
-
-    reset(): void {
-        this.state = State.Text;
-        this.buffer = "";
-        this.sectionStart = 0;
-        this.index = 0;
-        this.baseState = State.Text;
-        this.isSpecial = false;
-        this.currentSequence = Sequences.Empty;
-        this.sequenceIndex = 0;
-        this.running = true;
-        this.offset = 0;
-    }
-
-    write(chunk: string): void {
-        this.offset += this.buffer.length;
-        this.buffer = chunk;
-        this.parse();
-    }
-
-    end(): void {
-        if (this.running) this.finish();
-    }
-
-    pause(): void {
-        this.running = false;
-    }
-
-    resume(): void {
-        this.running = true;
-        if (this.index < this.buffer.length + this.offset) {
-            this.parse();
-        }
+        this.recognizeCDATA = xmlMode || recognizeCDATA;
+        this.entityDecoder = new (
+            xmlMode ? XmlEntityDecoder : HtmlEntityDecoder
+        )((cp, consumed) => this.emitCodePoint(cp, consumed));
     }
 
     private stateText(c: number): void {
@@ -268,13 +247,22 @@ export default class Tokenizer {
             }
             this.state = State.BeforeTagName;
             this.sectionStart = this.index;
-        } else if (this.decodeEntities && c === CharCodes.Amp) {
-            this.startEntity();
+        } else if (this.decodeEntities) {
+            if (c === CharCodes.Amp) {
+                this.startEntity();
+                return;
+            }
+            // Skip to the next `<` or `&`, or the end of the buffer.
+            const { buffer, offset } = this;
+            let index = this.index - offset + 1;
+            while (index < buffer.length) {
+                const next = buffer.charCodeAt(index);
+                if (next === CharCodes.Lt || next === CharCodes.Amp) break;
+                index++;
+            }
+            this.index = index + offset - 1;
         }
     }
-
-    private currentSequence: Uint8Array = Sequences.Empty;
-    private sequenceIndex = 0;
 
     private enterTagBody(): void {
         if (this.currentSequence === Sequences.Plaintext) {
@@ -354,10 +342,19 @@ export default class Tokenizer {
     private stateCDATASequence(c: number): void {
         if (c === Sequences.Cdata[this.sequenceIndex]) {
             if (++this.sequenceIndex === Sequences.Cdata.length) {
-                this.state = State.InCommentLike;
-                this.currentSequence = Sequences.CdataEnd;
                 this.sequenceIndex = 0;
-                this.sectionStart = this.index + 1;
+                if (
+                    this.recognizeCDATA ||
+                    (this.cbs.isCurrentNodeForeign?.() ??
+                        this.cbs.isInForeignContext?.())
+                ) {
+                    this.state = State.InCommentLike;
+                    this.currentSequence = Sequences.CdataEnd;
+                    this.sectionStart = this.index + 1;
+                } else {
+                    // In HTML, `<![CDATA[` is a bogus comment that ends at the first `>`.
+                    this.state = State.InSpecialComment;
+                }
             }
         } else {
             this.sequenceIndex = 0;
@@ -378,10 +375,19 @@ export default class Tokenizer {
      * @returns Whether the character was found.
      */
     private fastForwardTo(c: number): boolean {
-        while (++this.index < this.buffer.length + this.offset) {
-            if (this.buffer.charCodeAt(this.index - this.offset) === c) {
-                return true;
-            }
+        if (this.buffer.charCodeAt(this.index - this.offset + 1) === c) {
+            this.index++;
+            return true;
+        }
+
+        const found = this.buffer.indexOf(
+            String.fromCharCode(c),
+            this.index - this.offset + 2,
+        );
+
+        if (found !== -1) {
+            this.index = found + this.offset;
+            return true;
         }
 
         /*
@@ -508,16 +514,17 @@ export default class Tokenizer {
 
         if ((c | 0x20) === this.currentSequence[this.sequenceIndex]) {
             this.sequenceIndex += 1;
+        } else if (
+            this.currentSequence === Sequences.TitleEnd ||
+            this.currentSequence === Sequences.TextareaEnd
+        ) {
+            // RCDATA tags have to parse entities while still looking for their end tag.
+            this.sequenceIndex = Number(c === CharCodes.Lt);
+            if (this.decodeEntities && c === CharCodes.Amp) {
+                this.startEntity();
+            }
         } else if (this.sequenceIndex === 0) {
-            if (
-                this.currentSequence === Sequences.TitleEnd ||
-                this.currentSequence === Sequences.TextareaEnd
-            ) {
-                // RCDATA tags have to parse entities while still looking for their end tag.
-                if (this.decodeEntities && c === CharCodes.Amp) {
-                    this.startEntity();
-                }
-            } else if (this.fastForwardTo(CharCodes.Lt)) {
+            if (this.fastForwardTo(CharCodes.Lt)) {
                 // Outside of RCDATA tags, we can fast-forward.
                 this.sequenceIndex = 1;
             }
@@ -564,12 +571,26 @@ export default class Tokenizer {
         }
     }
     private stateInTagName(c: number): void {
-        if (isEndOfTagSection(c)) {
-            this.cbs.onopentagname(this.sectionStart, this.index);
-            this.sectionStart = -1;
-            this.state = State.BeforeAttributeName;
-            this.stateBeforeAttributeName(c);
+        if (!isEndOfTagSection(c)) {
+            return;
         }
+
+        const { resets } = this;
+        this.cbs.onopentagname(this.sectionStart, this.index);
+        // A callback may have reset the tokenizer and parsed new input; stay where it ended.
+        if (this.resets !== resets) {
+            if (this.finished) {
+                // The input was also ended and its trailing data emitted.
+                this.sectionStart = this.buffer.length + this.offset;
+                this.index = this.sectionStart - 1;
+            } else {
+                this.index--;
+            }
+            return;
+        }
+        this.sectionStart = -1;
+        this.state = State.BeforeAttributeName;
+        this.stateBeforeAttributeName(c);
     }
     private stateBeforeClosingTagName(c: number): void {
         if (isWhitespace(c)) {
@@ -592,19 +613,23 @@ export default class Tokenizer {
         }
     }
     private stateInClosingTagName(c: number): void {
-        if (isEndOfTagSection(c)) {
-            this.cbs.onclosetag(this.sectionStart, this.index);
-            this.sectionStart = -1;
-            this.state = State.AfterClosingTagName;
-            this.stateAfterClosingTagName(c);
+        if (!isEndOfTagSection(c)) {
+            return;
         }
+
+        this.cbs.onclosetag(this.sectionStart, this.index);
+        this.sectionStart = -1;
+        this.state = State.AfterClosingTagName;
+        this.stateAfterClosingTagName(c);
     }
     private stateAfterClosingTagName(c: number): void {
         // Skip everything until ">"
-        if (c === CharCodes.Gt || this.fastForwardTo(CharCodes.Gt)) {
-            this.state = State.Text;
-            this.sectionStart = this.index + 1;
+        if (!(c === CharCodes.Gt || this.fastForwardTo(CharCodes.Gt))) {
+            return;
         }
+
+        this.state = State.Text;
+        this.sectionStart = this.index + 1;
     }
     private stateBeforeAttributeName(c: number): void {
         if (c === CharCodes.Gt) {
@@ -646,12 +671,14 @@ export default class Tokenizer {
         }
     }
     private stateInAttributeName(c: number): void {
-        if (c === CharCodes.Eq || isEndOfTagSection(c)) {
-            this.cbs.onattribname(this.sectionStart, this.index);
-            this.sectionStart = this.index;
-            this.state = State.AfterAttributeName;
-            this.stateAfterAttributeName(c);
+        if (!(c === CharCodes.Eq || isEndOfTagSection(c))) {
+            return;
         }
+
+        this.cbs.onattribname(this.sectionStart, this.index);
+        this.sectionStart = this.index;
+        this.state = State.AfterAttributeName;
+        this.stateAfterAttributeName(c);
     }
     private stateAfterAttributeName(c: number): void {
         if (c === CharCodes.Eq) {
@@ -694,8 +721,20 @@ export default class Tokenizer {
                 this.index + 1,
             );
             this.state = State.BeforeAttributeName;
-        } else if (this.decodeEntities && c === CharCodes.Amp) {
-            this.startEntity();
+        } else if (this.decodeEntities) {
+            if (c === CharCodes.Amp) {
+                this.startEntity();
+                return;
+            }
+            // Skip to the next quote or `&`, or the end of the buffer.
+            const { buffer, offset } = this;
+            let index = this.index - offset + 1;
+            while (index < buffer.length) {
+                const next = buffer.charCodeAt(index);
+                if (next === quote || next === CharCodes.Amp) break;
+                index++;
+            }
+            this.index = index + offset - 1;
         }
     }
     private stateInAttributeValueDoubleQuotes(c: number): void {
@@ -769,11 +808,13 @@ export default class Tokenizer {
         }
     }
     private stateInDeclaration(c: number): void {
-        if (c === CharCodes.Gt || this.fastForwardTo(CharCodes.Gt)) {
-            this.cbs.ondeclaration(this.sectionStart, this.index);
-            this.state = State.Text;
-            this.sectionStart = this.index + 1;
+        if (!(c === CharCodes.Gt || this.fastForwardTo(CharCodes.Gt))) {
+            return;
         }
+
+        this.cbs.ondeclaration(this.sectionStart, this.index);
+        this.state = State.Text;
+        this.sectionStart = this.index + 1;
     }
     /**
      * XML processing instructions (`<?...?>`).
@@ -815,11 +856,13 @@ export default class Tokenizer {
         }
     }
     private stateInSpecialComment(c: number): void {
-        if (c === CharCodes.Gt || this.fastForwardTo(CharCodes.Gt)) {
-            this.cbs.oncomment(this.sectionStart, this.index, 0);
-            this.state = State.Text;
-            this.sectionStart = this.index + 1;
+        if (!(c === CharCodes.Gt || this.fastForwardTo(CharCodes.Gt))) {
+            return;
         }
+
+        this.cbs.oncomment(this.sectionStart, this.index, 0);
+        this.state = State.Text;
+        this.sectionStart = this.index + 1;
     }
 
     private startEntity() {
@@ -1011,6 +1054,7 @@ export default class Tokenizer {
     }
 
     private finish() {
+        this.finished = true;
         if (this.state === State.InEntity) {
             this.entityDecoder.end();
             this.state = this.baseState;
@@ -1027,12 +1071,16 @@ export default class Tokenizer {
         }
 
         if (this.currentSequence === Sequences.CdataEnd) {
-            if (this.xmlMode) {
+            if (
+                this.xmlMode ||
+                (this.cbs.isCurrentNodeForeign?.() ??
+                    this.cbs.isInForeignContext?.())
+            ) {
                 if (this.sectionStart < endIndex) {
                     this.cbs.oncdata(this.sectionStart, endIndex, 0);
                 }
             } else {
-                /* In HTML mode, unclosed CDATA is a bogus comment. */
+                /* In HTML content, unclosed CDATA is a bogus comment. */
                 const cdataStart =
                     this.sectionStart - Sequences.Cdata.length - 1;
                 this.cbs.oncomment(cdataStart, endIndex, 0);
@@ -1105,6 +1153,7 @@ export default class Tokenizer {
 
         switch (this.state) {
             case State.InTagName:
+            case State.SpecialStartSequence:
             case State.BeforeAttributeName:
             case State.BeforeAttributeValue:
             case State.AfterAttributeName:
@@ -1112,10 +1161,14 @@ export default class Tokenizer {
             case State.InAttributeValueSq:
             case State.InAttributeValueDq:
             case State.InAttributeValueNq:
-            case State.InClosingTagName: {
+            case State.InSelfClosingTag:
+            case State.InClosingTagName:
+            case State.AfterClosingTagName:
+            case State.InProcessingInstruction: {
                 /*
-                 * If we are currently in an opening or closing tag, us not calling the
-                 * respective callback signals that the tag should be ignored.
+                 * If we are currently in an opening or closing tag or a processing
+                 * instruction, us not calling the respective callback signals that it
+                 * should be ignored.
                  */
                 break;
             }
@@ -1145,6 +1198,42 @@ export default class Tokenizer {
             this.index = this.sectionStart - 1;
 
             this.cbs.ontextentity(cp, this.sectionStart);
+        }
+    }
+
+    reset(): void {
+        this.resets++;
+        this.state = State.Text;
+        this.buffer = "";
+        this.sectionStart = 0;
+        this.index = 0;
+        this.baseState = State.Text;
+        this.isSpecial = false;
+        this.currentSequence = Sequences.Empty;
+        this.sequenceIndex = 0;
+        this.running = true;
+        this.finished = false;
+        this.offset = 0;
+    }
+
+    write(chunk: string): void {
+        this.offset += this.buffer.length;
+        this.buffer = chunk;
+        this.parse();
+    }
+
+    end(): void {
+        if (this.running && !this.finished) this.finish();
+    }
+
+    pause(): void {
+        this.running = false;
+    }
+
+    resume(): void {
+        this.running = true;
+        if (!this.finished && this.index < this.buffer.length + this.offset) {
+            this.parse();
         }
     }
 }
