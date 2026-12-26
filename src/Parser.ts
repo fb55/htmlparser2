@@ -691,6 +691,15 @@ export class Parser implements Callbacks {
      * @param endIndex End index for the current parser event.
      * @internal
      */
+    onemptyclosetag(endIndex: number): void {
+        // Nothing to emit. Set `startIndex` for next node
+        this.startIndex = endIndex + 1;
+    }
+
+    /**
+     * @param endIndex End index for the current parser event.
+     * @internal
+     */
     onselfclosingtag(endIndex: number): void {
         this.endIndex = endIndex;
         if (this.recognizeSelfClosing || this.isInForeignContext()) {

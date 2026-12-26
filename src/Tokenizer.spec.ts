@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { Parser, Tokenizer } from "./index.js";
 import type { Callbacks } from "./Tokenizer.js";
 
+const ignore = () => {};
+
 function tokenize(
     data: string | ((tokenizer: Tokenizer, log: unknown[][]) => void),
     options = {},
@@ -299,6 +301,55 @@ describe("Tokenizer", () => {
             ).toEqual([["ontext", 0, 1], ["onend"]]);
         }
     });
+
+    it.each([
+        { reset: true, end: false, expected: [["ontext", 0, 3]] },
+        {
+            reset: true,
+            end: true,
+            expected: [["ontext", 0, 2], ["onend"]],
+        },
+        {
+            reset: false,
+            end: true,
+            expected: [["ontext", 3, 5], ["onend"]],
+        },
+    ])(
+        "should allow onemptyclosetag to reset: $reset, end: $end",
+        ({ reset, end, expected }) => {
+            const events: unknown[][] = [];
+            const tokenizer = new Tokenizer(
+                {},
+                new Proxy({ isInForeignContext: () => false } as Callbacks, {
+                    get: (target, property) => {
+                        if (property === "isInForeignContext") {
+                            return target.isInForeignContext;
+                        }
+                        if (property === "ontext") {
+                            return (start: number, endIndex: number) =>
+                                events.push(["ontext", start, endIndex]);
+                        }
+                        if (property === "onend") {
+                            return () => events.push(["onend"]);
+                        }
+                        if (property === "onemptyclosetag") {
+                            return () => {
+                                if (reset) tokenizer.reset();
+                                if (reset && end) tokenizer.write("xy");
+                                if (end) tokenizer.end();
+                            };
+                        }
+                        return ignore;
+                    },
+                }),
+            );
+
+            tokenizer.write(reset ? "</>" : "</>ab");
+            if (!end) tokenizer.write("abc");
+
+            expect(events).toEqual(expected);
+        },
+    );
 
     it("should treat <!DOCTYPEhtml> as a declaration", () => {
         expect(tokenize("<!DOCTYPEhtml>")).toMatchSnapshot();

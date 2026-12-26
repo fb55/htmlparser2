@@ -497,6 +497,10 @@ exports[`Tokenizer > should handle entities > for trailing legacy entity 1`] = `
 exports[`Tokenizer > should ignore empty closing tags 1`] = `
 [
   [
+    "onemptyclosetag",
+    2,
+  ],
+  [
     "onend",
   ],
 ]
