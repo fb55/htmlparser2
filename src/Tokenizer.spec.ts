@@ -303,40 +303,42 @@ describe("Tokenizer", () => {
     });
 
     it.each([
-        ["reset", false],
-        ["reset and end", true],
-    ])("should keep the state of a %s in onemptyclosetag", (_, end) => {
-        const texts: [number, number][] = [];
-        const tokenizer = new Tokenizer(
-            {},
-            new Proxy({ isInForeignContext: () => false } as Callbacks, {
-                get: (target, property) => {
-                    if (property === "isInForeignContext") {
-                        return target.isInForeignContext;
-                    }
-                    if (property === "ontext") {
-                        return (start: number, endIndex: number) =>
-                            texts.push([start, endIndex]);
-                    }
-                    if (property === "onemptyclosetag") {
-                        return () => {
-                            tokenizer.reset();
-                            if (end) {
-                                tokenizer.write("xy");
-                                tokenizer.end();
-                            }
-                        };
-                    }
-                    return ignore;
-                },
-            }),
-        );
+        { reset: true, end: false, expected: [0, 3] },
+        { reset: true, end: true, expected: [0, 2] },
+        { reset: false, end: true, expected: [3, 5] },
+    ])(
+        "should allow onemptyclosetag to reset: $reset, end: $end",
+        ({ reset, end, expected }) => {
+            const texts: [number, number][] = [];
+            const tokenizer = new Tokenizer(
+                {},
+                new Proxy({ isInForeignContext: () => false } as Callbacks, {
+                    get: (target, property) => {
+                        if (property === "isInForeignContext") {
+                            return target.isInForeignContext;
+                        }
+                        if (property === "ontext") {
+                            return (start: number, endIndex: number) =>
+                                texts.push([start, endIndex]);
+                        }
+                        if (property === "onemptyclosetag") {
+                            return () => {
+                                if (reset) tokenizer.reset();
+                                if (reset && end) tokenizer.write("xy");
+                                if (end) tokenizer.end();
+                            };
+                        }
+                        return ignore;
+                    },
+                }),
+            );
 
-        tokenizer.write("</>");
-        if (!end) tokenizer.write("abc");
+            tokenizer.write(reset ? "</>" : "</>ab");
+            if (!end) tokenizer.write("abc");
 
-        expect(texts).toEqual([end ? [0, 2] : [0, 3]]);
-    });
+            expect(texts).toEqual([expected]);
+        },
+    );
 
     it("should treat <!DOCTYPEhtml> as a declaration", () => {
         expect(tokenize("<!DOCTYPEhtml>")).toMatchSnapshot();

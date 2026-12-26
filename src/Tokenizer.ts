@@ -572,7 +572,7 @@ export default class Tokenizer {
             this.stateText(c);
         }
     }
-    /** Keep the state of a reset made in a callback, as the parse loop still advances. */
+    /** Keep the state after a reset or an end in a callback, as the parse loop still advances. */
     private stayAfterReset(): void {
         if (this.finished) {
             // The input was also ended and its trailing data emitted.
@@ -612,7 +612,9 @@ export default class Tokenizer {
                 const { resets } = this;
                 this.sectionStart = this.index + 1;
                 this.cbs.onemptyclosetag?.(this.index);
-                if (this.resets !== resets) this.stayAfterReset();
+                if (this.resets !== resets || this.finished) {
+                    this.stayAfterReset();
+                }
             }
         } else {
             this.state = this.isTagStartChar(c)
