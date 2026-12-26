@@ -530,6 +530,38 @@ describe("API", () => {
         expect(closed).toStrictEqual(["c", "b"]);
     });
 
+    it.each(["script", "textarea"])(
+        "should wait for resume before closing <%s> when ontext pauses",
+        (tag) => {
+            const input = `<${tag}>x</${tag}>y`;
+            for (let split = 0; split <= input.length; split++) {
+                const events: string[] = [];
+                const parser = new Parser({
+                    ontext(data) {
+                        events.push(data);
+                        if (data === "x") parser.pause();
+                    },
+                    onclosetag(name, isImplied) {
+                        events.push(`close ${name} ${isImplied}`);
+                    },
+                    onend() {
+                        events.push("end");
+                    },
+                });
+                parser.write(input.slice(0, split));
+                parser.end(input.slice(split));
+                expect(events).toStrictEqual(["x"]);
+                parser.resume();
+                expect(events).toStrictEqual([
+                    "x",
+                    `close ${tag} false`,
+                    "y",
+                    "end",
+                ]);
+            }
+        },
+    );
+
     it.each(["abc", "<!--ab", "&amp"])(
         "should only handle the end of %s once after pause/resume",
         (input) => {

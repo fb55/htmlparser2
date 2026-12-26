@@ -505,8 +505,14 @@ export default class Tokenizer {
 
                 this.isSpecial = false;
                 this.sectionStart = endOfText + 2; // Skip over the `</`
-                this.stateInClosingTagName(c);
-                return; // We are done; skip the rest of the function.
+                if (this.running) {
+                    this.stateInClosingTagName(c);
+                } else {
+                    // Reconsume the delimiter on resume if `ontext` paused.
+                    this.state = State.InClosingTagName;
+                    this.index--;
+                }
+                return;
             }
 
             this.sequenceIndex = 0;
