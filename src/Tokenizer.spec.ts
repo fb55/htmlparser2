@@ -300,6 +300,25 @@ describe("Tokenizer", () => {
         }
     });
 
+    it.each(["<!DOCTYPE foo", "<!DOC", "<!a", "<!-", "<![CDA"])(
+        "should not emit text for an unfinished %s in XML at EOF",
+        (markup) => {
+            const input = `a${markup}`;
+            for (let split = 0; split <= input.length; split++) {
+                expect(
+                    tokenize(
+                        (tokenizer) => {
+                            tokenizer.write(input.slice(0, split));
+                            tokenizer.write(input.slice(split));
+                            tokenizer.end();
+                        },
+                        { xmlMode: true },
+                    ),
+                ).toEqual([["ontext", 0, 1], ["onend"]]);
+            }
+        },
+    );
+
     it("should treat <!DOCTYPEhtml> as a declaration", () => {
         expect(tokenize("<!DOCTYPEhtml>")).toMatchSnapshot();
     });
