@@ -303,13 +303,21 @@ describe("Tokenizer", () => {
     });
 
     it.each([
-        { reset: true, end: false, expected: [0, 3] },
-        { reset: true, end: true, expected: [0, 2] },
-        { reset: false, end: true, expected: [3, 5] },
+        { reset: true, end: false, expected: [["ontext", 0, 3]] },
+        {
+            reset: true,
+            end: true,
+            expected: [["ontext", 0, 2], ["onend"]],
+        },
+        {
+            reset: false,
+            end: true,
+            expected: [["ontext", 3, 5], ["onend"]],
+        },
     ])(
         "should allow onemptyclosetag to reset: $reset, end: $end",
         ({ reset, end, expected }) => {
-            const texts: [number, number][] = [];
+            const events: unknown[][] = [];
             const tokenizer = new Tokenizer(
                 {},
                 new Proxy({ isInForeignContext: () => false } as Callbacks, {
@@ -319,7 +327,10 @@ describe("Tokenizer", () => {
                         }
                         if (property === "ontext") {
                             return (start: number, endIndex: number) =>
-                                texts.push([start, endIndex]);
+                                events.push(["ontext", start, endIndex]);
+                        }
+                        if (property === "onend") {
+                            return () => events.push(["onend"]);
                         }
                         if (property === "onemptyclosetag") {
                             return () => {
@@ -336,7 +347,7 @@ describe("Tokenizer", () => {
             tokenizer.write(reset ? "</>" : "</>ab");
             if (!end) tokenizer.write("abc");
 
-            expect(texts).toEqual([expected]);
+            expect(events).toEqual(expected);
         },
     );
 
