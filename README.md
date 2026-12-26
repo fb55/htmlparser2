@@ -114,7 +114,7 @@ Without `recognizeCDATA` or `xmlMode`, SVG/MathML sends CDATA contents to `ontex
 | `decodeEntities`          | `boolean` | `true`     | Decode HTML entities (e.g. `&amp;` -> `&`).                                                                                                                |
 | `lowerCaseTags`           | `boolean` | `!xmlMode` | Lowercase tag names.                                                                                                                                       |
 | `lowerCaseAttributeNames` | `boolean` | `!xmlMode` | Lowercase attribute names.                                                                                                                                 |
-| `recognizeSelfClosing`    | `boolean` | `xmlMode`  | Recognize self-closing tags (e.g. `<br/>`). Always enabled in `xmlMode`. If set in HTML, `/>` also closes raw-text and RCDATA elements, unlike browsers.   |
+| `recognizeSelfClosing`    | `boolean` | `xmlMode`  | Recognize self-closing tags (e.g. `<br/>`). On in `xmlMode` unless explicitly turned off. If set in HTML, `/>` also closes raw-text and RCDATA elements, unlike browsers.   |
 | `recognizeCDATA`          | `boolean` | `xmlMode`  | Recognize CDATA sections as text. Always enabled in `xmlMode`.                                                                                             |
 | `detachStrings`           | `boolean` | `true`     | Copy input slices of 13 or more UTF-16 code units to release their backing input on V8. Other engines may still retain the input. `false` skips copying.   |
 
