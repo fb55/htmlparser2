@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { Parser, Tokenizer } from "./index.js";
 import type { Callbacks } from "./Tokenizer.js";
 
+const ignore = () => {};
+
 function tokenize(
     data: string | ((tokenizer: Tokenizer, log: unknown[][]) => void),
     options = {},
@@ -298,6 +300,42 @@ describe("Tokenizer", () => {
                 ),
             ).toEqual([["ontext", 0, 1], ["onend"]]);
         }
+    });
+
+    it.each([
+        ["reset", false],
+        ["reset and end", true],
+    ])("should keep the state of a %s in onemptyclosetag", (_, end) => {
+        const texts: [number, number][] = [];
+        const tokenizer = new Tokenizer(
+            {},
+            new Proxy({ isInForeignContext: () => false } as Callbacks, {
+                get: (target, property) => {
+                    if (property === "isInForeignContext") {
+                        return target.isInForeignContext;
+                    }
+                    if (property === "ontext") {
+                        return (start: number, endIndex: number) =>
+                            texts.push([start, endIndex]);
+                    }
+                    if (property === "onemptyclosetag") {
+                        return () => {
+                            tokenizer.reset();
+                            if (end) {
+                                tokenizer.write("xy");
+                                tokenizer.end();
+                            }
+                        };
+                    }
+                    return ignore;
+                },
+            }),
+        );
+
+        tokenizer.write("</>");
+        if (!end) tokenizer.write("abc");
+
+        expect(texts).toEqual([end ? [0, 2] : [0, 3]]);
     });
 
     it("should treat <!DOCTYPEhtml> as a declaration", () => {
