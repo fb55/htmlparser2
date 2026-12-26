@@ -25,7 +25,7 @@ const tableSectionTags = new Set([
 const ddtTags = new Set(["dd", "dt", "p"]);
 const rtpTags = new Set(["rt", "rp"]);
 
-const impliesCloseMap = new Map<string, Set<string>>([
+const openImpliesClose = new Map<string, Set<string>>([
     ["colgroup", new Set(["colgroup"])],
     ["tr", new Set(["colgroup", "tr", "th", "td"])],
     ["th", new Set(["th", "td"])],
@@ -241,14 +241,16 @@ export interface ParserOptions {
     Tokenizer?: typeof Tokenizer;
 
     /**
-     * If set to `true`, the parser will implicitly open and close HTML tags
-     * according to the HTML5 spec (e.g. `<p>` will implicitly close another
-     * `<p>` that is still open, `</p>` will implicitly open `<p>` if none is
-     * open). Set to `false` to disable all implicit HTML changes, preserving
-     * the original document structure more closely.
+     * Apply HTML's rules for implied and ignored tags. Set to `false` to turn these off:
      *
-     * This option has no effect when `xmlMode` is `true`.
-     * @default !xmlMode
+     * - A start tag closes open elements it can't be nested in, such as `<p>` an open `<p>`, `<li>` an open
+     *   `<li>` or `<td>` an open `<td>`.
+     * - A `<form>` inside an open `<form>` is ignored.
+     * - `</p>` without an open `<p>`, and `</br>`, produce an empty `<p>` and a `<br>`.
+     *
+     * With `false`, an end tag still closes the elements left open inside its element, and the end of the input
+     * still closes all open elements. Has no effect in `xmlMode`.
+     * @default true
      */
     openImpliesClose?: boolean;
 }
@@ -325,7 +327,7 @@ export class Parser implements Callbacks {
     private readonly recognizeSelfClosing: boolean;
     /** We are parsing HTML. Inverse of the `xmlMode` option. */
     private readonly htmlMode: boolean;
-    /** Whether implicit open/close logic is active (requires HTML mode + openImpliesClose option). */
+    /** HTML mode with the `openImpliesClose` option on. */
     private readonly impliesCloseEnabled: boolean;
     private readonly tokenizer: Tokenizer;
 
@@ -348,7 +350,8 @@ export class Parser implements Callbacks {
     ) {
         this.cbs = cbs ?? {};
         this.htmlMode = !this.options.xmlMode;
-        this.impliesCloseEnabled = this.htmlMode && (options.openImpliesClose ?? this.htmlMode);
+        this.impliesCloseEnabled =
+            this.htmlMode && (options.openImpliesClose ?? true);
         this.lowerCaseTagNames = options.lowerCaseTags ?? this.htmlMode;
         this.lowerCaseAttributeNames =
             options.lowerCaseAttributeNames ?? this.htmlMode;
@@ -435,7 +438,8 @@ export class Parser implements Callbacks {
         }
 
         const { resets } = this;
-        const impliesClose = this.impliesCloseEnabled && impliesCloseMap.get(name);
+        const impliesClose =
+            this.impliesCloseEnabled && openImpliesClose.get(name);
 
         if (impliesClose) {
             while (

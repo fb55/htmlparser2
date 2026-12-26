@@ -333,6 +333,9 @@ describe("Events", () => {
 
     it("openImpliesClose=false: no implicit br open before close", () =>
         runTest("<div>text</br></div>", { openImpliesClose: false }));
+
+    it("openImpliesClose=false: keeps a form inside a form", () =>
+        runTest("<form><form>text</form></form>", { openImpliesClose: false }));
 });
 
 describe("Helper", () => {

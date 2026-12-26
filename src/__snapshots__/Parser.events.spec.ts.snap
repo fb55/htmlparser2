@@ -5457,6 +5457,73 @@ exports[`Events > open-implies-close case of (non-br) void close tag in non-XML 
 ]
 `;
 
+exports[`Events > openImpliesClose=false: keeps a form inside a form 1`] = `
+[
+  {
+    "$event": "opentagname",
+    "data": [
+      "form",
+    ],
+    "endIndex": 5,
+    "startIndex": 0,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "form",
+      {},
+      false,
+    ],
+    "endIndex": 5,
+    "startIndex": 0,
+  },
+  {
+    "$event": "opentagname",
+    "data": [
+      "form",
+    ],
+    "endIndex": 11,
+    "startIndex": 6,
+  },
+  {
+    "$event": "opentag",
+    "data": [
+      "form",
+      {},
+      false,
+    ],
+    "endIndex": 11,
+    "startIndex": 6,
+  },
+  {
+    "$event": "text",
+    "data": [
+      "text",
+    ],
+    "endIndex": 15,
+    "startIndex": 12,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "form",
+      false,
+    ],
+    "endIndex": 22,
+    "startIndex": 16,
+  },
+  {
+    "$event": "closetag",
+    "data": [
+      "form",
+      false,
+    ],
+    "endIndex": 29,
+    "startIndex": 23,
+  },
+]
+`;
+
 exports[`Events > openImpliesClose=false: no implicit br open before close 1`] = `
 [
   {
