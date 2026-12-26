@@ -605,8 +605,8 @@ export default class Tokenizer {
         } else if (c === CharCodes.Gt) {
             this.state = State.Text;
             if (!this.xmlMode) {
-                this.cbs.onemptyclosetag?.(this.index);
                 this.sectionStart = this.index + 1;
+                this.cbs.onemptyclosetag?.(this.index);
             }
         } else {
             this.state = this.isTagStartChar(c)
