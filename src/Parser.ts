@@ -902,7 +902,12 @@ export class Parser implements Callbacks {
     }
 
     /**
-     * Resets the parser to a blank state, ready to parse a new HTML document
+     * Resets the parser to a blank state, ready to parse a new HTML document.
+     *
+     * Call this only after `onend` has returned, or between `write()` calls to drop an unfinished document,
+     * never from a handler callback. Otherwise, the old document's events can reach the new one, or parsing
+     * can throw. `WritableStream` and `WebWritableStream` keep their decoder's state, so use a new stream per
+     * document.
      */
     reset(): void {
         this.resets++;
@@ -916,18 +921,19 @@ export class Parser implements Callbacks {
         this.openCounts = null;
         this.startIndex = 0;
         this.endIndex = 0;
-        this.cbs.onparserinit?.(this);
         this.buffers.length = 0;
         this.foreignContext.length = 0;
         this.foreignContext.unshift(ForeignContext.None);
         this.bufferOffset = 0;
         this.writeIndex = 0;
         this.ended = false;
+        this.cbs.onparserinit?.(this);
     }
 
     /**
      * Resets the parser, then parses a complete document and
-     * pushes it to the handler.
+     * pushes it to the handler. Like `reset()`, don't call this
+     * from inside a handler callback.
      * @param data Document to parse.
      */
     parseComplete(data: string): void {
