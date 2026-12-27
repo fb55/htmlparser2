@@ -14,26 +14,19 @@ const enum CharCodes {
     CarriageReturn = 0xd, // "\r"
     Space = 0x20, // " "
     ExclamationMark = 0x21, // "!"
-    Number = 0x23, // "#"
     Amp = 0x26, // "&"
     SingleQuote = 0x27, // "'"
     DoubleQuote = 0x22, // '"'
     Dash = 0x2d, // "-"
     Slash = 0x2f, // "/"
-    Zero = 0x30, // "0"
-    Nine = 0x39, // "9"
-    Semi = 0x3b, // ";"
     Lt = 0x3c, // "<"
     Eq = 0x3d, // "="
     Gt = 0x3e, // ">"
     Questionmark = 0x3f, // "?"
     UpperA = 0x41, // "A"
     LowerA = 0x61, // "a"
-    UpperF = 0x46, // "F"
-    LowerF = 0x66, // "f"
     UpperZ = 0x5a, // "Z"
     LowerZ = 0x7a, // "z"
-    LowerX = 0x78, // "x"
     OpeningSquareBracket = 0x5b, // "["
 }
 
@@ -132,6 +125,8 @@ export interface Callbacks {
     isCurrentNodeForeign?(): boolean;
 }
 
+const encoder = new TextEncoder();
+
 /**
  * Sequences used to match longer strings.
  *
@@ -140,27 +135,19 @@ export interface Callbacks {
  */
 const Sequences = {
     Empty: new Uint8Array(0),
-    Cdata: new Uint8Array([0x43, 0x44, 0x41, 0x54, 0x41, 0x5b]), // CDATA[
-    CdataEnd: new Uint8Array([0x5d, 0x5d, 0x3e]), // ]]>
-    CommentEnd: new Uint8Array([0x2d, 0x2d, 0x21, 0x3e]), // `--!>`
-    Doctype: new Uint8Array([0x64, 0x6f, 0x63, 0x74, 0x79, 0x70, 0x65]), // `doctype`
-    IframeEnd: new Uint8Array([0x3c, 0x2f, 0x69, 0x66, 0x72, 0x61, 0x6d, 0x65]), // `</iframe`
-    NoembedEnd: new Uint8Array([
-        0x3c, 0x2f, 0x6e, 0x6f, 0x65, 0x6d, 0x62, 0x65, 0x64,
-    ]), // `</noembed`
-    NoframesEnd: new Uint8Array([
-        0x3c, 0x2f, 0x6e, 0x6f, 0x66, 0x72, 0x61, 0x6d, 0x65, 0x73,
-    ]), // `</noframes`
-    Plaintext: new Uint8Array([
-        0x3c, 0x2f, 0x70, 0x6c, 0x61, 0x69, 0x6e, 0x74, 0x65, 0x78, 0x74,
-    ]), // `</plaintext`
-    ScriptEnd: new Uint8Array([0x3c, 0x2f, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74]), // `</script`
-    StyleEnd: new Uint8Array([0x3c, 0x2f, 0x73, 0x74, 0x79, 0x6c, 0x65]), // `</style`
-    TitleEnd: new Uint8Array([0x3c, 0x2f, 0x74, 0x69, 0x74, 0x6c, 0x65]), // `</title`
-    TextareaEnd: new Uint8Array([
-        0x3c, 0x2f, 0x74, 0x65, 0x78, 0x74, 0x61, 0x72, 0x65, 0x61,
-    ]), // `</textarea`
-    XmpEnd: new Uint8Array([0x3c, 0x2f, 0x78, 0x6d, 0x70]), // `</xmp`
+    Cdata: encoder.encode("CDATA["),
+    CdataEnd: encoder.encode("]]>"),
+    CommentEnd: encoder.encode("--!>"),
+    Doctype: encoder.encode("doctype"),
+    IframeEnd: encoder.encode("</iframe"),
+    NoembedEnd: encoder.encode("</noembed"),
+    NoframesEnd: encoder.encode("</noframes"),
+    Plaintext: encoder.encode("</plaintext"),
+    ScriptEnd: encoder.encode("</script"),
+    StyleEnd: encoder.encode("</style"),
+    TitleEnd: encoder.encode("</title"),
+    TextareaEnd: encoder.encode("</textarea"),
+    XmpEnd: encoder.encode("</xmp"),
 };
 
 /**
