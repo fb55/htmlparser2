@@ -1,6 +1,10 @@
 const { fromCodePoint } = String;
 
-import Tokenizer, { type Callbacks, QuoteType } from "./Tokenizer.js";
+import Tokenizer, {
+    type Callbacks,
+    isParsing,
+    QuoteType,
+} from "./Tokenizer.js";
 
 const formTags = new Set([
     "input",
@@ -964,7 +968,13 @@ export class Parser implements Callbacks {
 
         if (chunk) this.write(chunk);
         this.ended = true;
-        this.tokenizer.end();
+        // A callback's `end()` waits for the queued chunks: `resume()` ends after them.
+        if (
+            this.writeIndex === this.buffers.length ||
+            !isParsing(this.tokenizer)
+        ) {
+            this.tokenizer.end();
+        }
     }
 
     /**
@@ -987,6 +997,8 @@ export class Parser implements Callbacks {
             this.tokenizer.write(this.buffers[this.writeIndex++]);
         }
 
-        if (this.ended) this.tokenizer.end();
+        if (this.ended && this.writeIndex === this.buffers.length) {
+            this.tokenizer.end();
+        }
     }
 }

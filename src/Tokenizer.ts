@@ -165,10 +165,17 @@ const specialStartSequences = new Map<number, Uint8Array>([
     [Sequences.XmpEnd[2], Sequences.XmpEnd],
 ]);
 
+/** Whether `parse()` is running, i.e. the caller is inside one of the tokenizer's callbacks. */
+export let isParsing: (tokenizer: Tokenizer) => boolean;
+
 /**
  * Tokenizer implementation used by `Parser`.
  */
 export default class Tokenizer {
+    static {
+        isParsing = (tokenizer) => tokenizer.parsing;
+    }
+
     /** The current state the tokenizer is in. */
     private state = State.Text;
     /** The read buffer. */
@@ -194,8 +201,10 @@ export default class Tokenizer {
 
     private currentSequence: Uint8Array = Sequences.Empty;
     private sequenceIndex = 0;
-    /** Indicates whether the end of the input has been handled. */
-    private finished = false;
+    /** Whether the end of the input has been handled, or `"pending"` after `end()` during `parse()`. */
+    private finished: boolean | "pending" = false;
+    /** `parse()` is running. */
+    private parsing = false;
     /** Indicates whether the tokenizer has been paused. */
     running = true;
 
@@ -906,12 +915,24 @@ export default class Tokenizer {
         return this.index < this.buffer.length + this.offset && this.running;
     }
 
+    private parse() {
+        const { parsing } = this;
+        this.parsing = true;
+        try {
+            this.parseLoop();
+        } finally {
+            // A callback may throw, or parse in a nested call through `resume()`.
+            this.parsing = parsing;
+        }
+        if (this.finished === "pending") this.finish();
+    }
+
     /**
      * Iterates through the buffer, calling the function corresponding to the current state.
      *
      * States that are more likely to be hit are higher up, as a performance improvement.
      */
-    private parse() {
+    private parseLoop() {
         while (this.shouldContinue()) {
             const c = this.buffer.charCodeAt(this.index - this.offset);
             switch (this.state) {
@@ -1027,6 +1048,11 @@ export default class Tokenizer {
     }
 
     private finish() {
+        if (this.parsing) {
+            this.finished ||= "pending";
+            return;
+        }
+        if (!this.running || this.finished === true) return;
         this.finished = true;
         if (this.state === State.InEntity) {
             this.entityDecoder.end();
@@ -1197,8 +1223,9 @@ export default class Tokenizer {
         this.parse();
     }
 
+    /** Ends the input. Called from a callback, it ends once the current input is parsed. */
     end(): void {
-        if (this.running && !this.finished) this.finish();
+        this.finish();
     }
 
     pause(): void {
@@ -1207,8 +1234,10 @@ export default class Tokenizer {
 
     resume(): void {
         this.running = true;
-        if (!this.finished && this.index < this.buffer.length + this.offset) {
+        if (this.finished !== true && this.shouldContinue()) {
             this.parse();
+        } else if (this.finished === "pending") {
+            this.finish();
         }
     }
 }
