@@ -114,8 +114,6 @@ export interface Callbacks {
     onclosetag(start: number, endIndex: number): void;
     oncomment(start: number, endIndex: number, endOffset: number): void;
     ondeclaration(start: number, endIndex: number): void;
-    /** `</>` in HTML, which is ignored. Only its position is of interest. */
-    onemptyclosetag?(endIndex: number): void;
     onend(): void;
     onopentagend(endIndex: number): void;
     onopentagname(start: number, endIndex: number): void;
@@ -559,16 +557,6 @@ export default class Tokenizer {
             this.stateText(c);
         }
     }
-    /** Keep the state after a reset or an end in a callback, as the parse loop still advances. */
-    private stayAfterReset(): void {
-        if (this.finished) {
-            // The input was also ended and its trailing data emitted.
-            this.sectionStart = this.buffer.length + this.offset;
-            this.index = this.sectionStart - 1;
-        } else {
-            this.index--;
-        }
-    }
     private stateInTagName(c: number): void {
         if (!isEndOfTagSection(c)) {
             return;
@@ -578,7 +566,13 @@ export default class Tokenizer {
         this.cbs.onopentagname(this.sectionStart, this.index);
         // A callback may have reset the tokenizer and parsed new input; stay where it ended.
         if (this.resets !== resets) {
-            this.stayAfterReset();
+            if (this.finished) {
+                // The input was also ended and its trailing data emitted.
+                this.sectionStart = this.buffer.length + this.offset;
+                this.index = this.sectionStart - 1;
+            } else {
+                this.index--;
+            }
             return;
         }
         this.sectionStart = -1;
@@ -594,14 +588,13 @@ export default class Tokenizer {
                 this.sectionStart = this.index;
             }
         } else if (c === CharCodes.Gt) {
-            this.state = State.Text;
-            if (!this.xmlMode) {
-                const { resets } = this;
-                this.sectionStart = this.index + 1;
-                this.cbs.onemptyclosetag?.(this.index);
-                if (this.resets !== resets || this.finished) {
-                    this.stayAfterReset();
-                }
+            if (this.xmlMode) {
+                this.state = State.Text;
+            } else {
+                // A closing tag with an empty name; it closes nothing.
+                this.state = State.InClosingTagName;
+                this.sectionStart = this.index;
+                this.stateInClosingTagName(c);
             }
         } else {
             this.state = this.isTagStartChar(c)
