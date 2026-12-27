@@ -117,6 +117,7 @@ Without `recognizeCDATA` or `xmlMode`, SVG/MathML sends CDATA contents to `ontex
 | `recognizeSelfClosing`    | `boolean` | `xmlMode`  | Recognize self-closing tags (e.g. `<br/>`). On in `xmlMode` unless explicitly turned off. If set in HTML, `/>` also closes raw-text and RCDATA elements, unlike browsers. |
 | `recognizeCDATA`          | `boolean` | `xmlMode`  | Recognize CDATA sections as text. Always enabled in `xmlMode`.                                                                                                            |
 | `detachStrings`           | `boolean` | `true`     | Copy input slices of 13 or more UTF-16 code units to release their backing input on V8. Other engines may still retain the input. `false` skips copying.                  |
+| `openImpliesClose`        | `boolean` | `true`     | In HTML, let start tags close elements they can't be nested in, ignore nested forms, and turn stray `</p>` and `</br>` into elements.                                     |
 
 ### Usage with streams
 

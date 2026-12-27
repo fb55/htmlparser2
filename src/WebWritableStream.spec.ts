@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import * as helper from "./__fixtures__/testHelper.js";
-import type { Handler, ParserOptions } from "./Parser.js";
+import { type Handler, Parser, type ParserOptions } from "./Parser.js";
 import { WebWritableStream } from "./WebWritableStream.js";
 
 describe("WebWritableStream", () => {
@@ -144,7 +144,10 @@ async function testStream(
 
     const events = await eventsPromise;
 
-    expect(events).toMatchSnapshot();
+    // WritableStream's snapshot pins these events; here the stream must match the parser itself.
+    const [parserHandler, parserPromise] = getPromiseEventCollector();
+    new Parser(parserHandler, options).end(fileContents.toString());
+    expect(events).toStrictEqual(await parserPromise);
 
     // Verify single-pass produces identical results
     const [singlePassHandler, singlePassPromise] = getPromiseEventCollector();
