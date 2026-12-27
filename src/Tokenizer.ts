@@ -123,7 +123,7 @@ export interface Callbacks {
      * @param endIndex End index of the tag name.
      * @param tagEnd Index of the `>` that ends the tag.
      */
-    onclosetag(start: number, endIndex: number, tagEnd: number): void;
+    onclosetag(start: number, endIndex: number, tagEnd?: number): void;
     oncomment(start: number, endIndex: number, endOffset: number): void;
     ondeclaration(start: number, endIndex: number): void;
     onend(): void;
@@ -195,10 +195,8 @@ export default class Tokenizer {
     private sectionStart = 0;
     /** The index within the buffer that we are currently looking at. */
     private index = 0;
-    /** The end of the name of the closing tag that is currently being read. */
-    private closingTagNameEnd = 0;
-    /** The start of the last entity. */
-    private entityStart = 0;
+    /** Where the current section ends: the start of an entity, or the end of a closing tag's name. */
+    private sectionEnd = 0;
     /** Some behavior, eg. when decoding entities, is done while we are in another state. This keeps track of the other state type. */
     private baseState = State.Text;
     /** For special parsing behavior inside of script and style tags. */
@@ -624,7 +622,7 @@ export default class Tokenizer {
             return;
         }
 
-        this.closingTagNameEnd = this.index;
+        this.sectionEnd = this.index;
         this.state = State.AfterClosingTagName;
         this.stateAfterClosingTagName(c);
     }
@@ -634,11 +632,7 @@ export default class Tokenizer {
             return;
         }
 
-        this.cbs.onclosetag(
-            this.sectionStart,
-            this.closingTagNameEnd,
-            this.index,
-        );
+        this.cbs.onclosetag(this.sectionStart, this.sectionEnd, this.index);
         this.state = State.Text;
         this.sectionStart = this.index + 1;
     }
@@ -879,7 +873,7 @@ export default class Tokenizer {
     private startEntity() {
         this.baseState = this.state;
         this.state = State.InEntity;
-        this.entityStart = this.index;
+        this.sectionEnd = this.index;
         this.entityDecoder.startEntity(
             this.xmlMode
                 ? DecodingMode.Strict
@@ -1194,18 +1188,18 @@ export default class Tokenizer {
             this.baseState !== State.Text &&
             this.baseState !== State.InSpecialTag
         ) {
-            if (this.sectionStart < this.entityStart) {
-                this.cbs.onattribdata(this.sectionStart, this.entityStart);
+            if (this.sectionStart < this.sectionEnd) {
+                this.cbs.onattribdata(this.sectionStart, this.sectionEnd);
             }
-            this.sectionStart = this.entityStart + consumed;
+            this.sectionStart = this.sectionEnd + consumed;
             this.index = this.sectionStart - 1;
 
             this.cbs.onattribentity(cp);
         } else {
-            if (this.sectionStart < this.entityStart) {
-                this.cbs.ontext(this.sectionStart, this.entityStart);
+            if (this.sectionStart < this.sectionEnd) {
+                this.cbs.ontext(this.sectionStart, this.sectionEnd);
             }
-            this.sectionStart = this.entityStart + consumed;
+            this.sectionStart = this.sectionEnd + consumed;
             this.index = this.sectionStart - 1;
 
             this.cbs.ontextentity(cp, this.sectionStart);
