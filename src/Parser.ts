@@ -243,8 +243,8 @@ export interface ParserOptions {
     /**
      * Apply HTML's rules for implied and ignored tags. Set to `false` to turn these off:
      *
-     * - A start tag closes open elements it can't be nested in, such as `<p>` an open `<p>`, `<li>` an open
-     *   `<li>` or `<td>` an open `<td>`.
+     * - A start tag closes the open elements it can't be nested in, such as `<p>` in an open `<p>`, `<li>` in an
+     *   open `<li>` or `<td>` in an open `<td>`.
      * - A `<form>` inside an open `<form>` is ignored.
      * - `</p>` without an open `<p>`, and `</br>`, produce an empty `<p>` and a `<br>`.
      *
