@@ -198,6 +198,51 @@ describe("API", () => {
         );
     });
 
+    it.each([
+        [['<?xml version="1.0"?>a']],
+        // The slice of the instruction spans two chunks.
+        [['<?xml version="1.0"', "?>a"]],
+    ])(
+        "should keep the trailing `?` of processing instructions in %j (#2562)",
+        (chunks) => {
+            const events: unknown[] = [];
+            const p = new Parser(
+                {
+                    onprocessinginstruction(name, data) {
+                        events.push([name, data, p.startIndex, p.endIndex]);
+                    },
+                    ontext(data) {
+                        events.push([data, p.startIndex, p.endIndex]);
+                    },
+                },
+                { xmlMode: true },
+            );
+
+            for (const chunk of chunks) p.write(chunk);
+            p.end();
+
+            expect(events).toEqual([
+                ["?xml", '?xml version="1.0"?', 0, 20],
+                ["a", 21, 21],
+            ]);
+        },
+    );
+
+    it("should not include the closing `?` in processing instruction names", () => {
+        const onprocessinginstruction = vi.fn();
+
+        new Parser({ onprocessinginstruction }, { xmlMode: true }).end(
+            "<?foo?><?bar baz?><?qux??>",
+        );
+
+        expect(onprocessinginstruction.mock.calls).toEqual([
+            ["?foo", "?foo?"],
+            ["?bar", "?bar baz?"],
+            // Only the `?` of `?>` is left out of the name.
+            ["?qux?", "?qux??"],
+        ]);
+    });
+
     it("should preserve declaration casing when lowerCaseTags is disabled", () => {
         const onprocessinginstruction = vi.fn();
 
