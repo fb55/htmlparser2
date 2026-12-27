@@ -239,6 +239,20 @@ export interface ParserOptions {
      * Allows the default tokenizer to be overwritten.
      */
     Tokenizer?: typeof Tokenizer;
+
+    /**
+     * Apply HTML's rules for implied and ignored tags. Set to `false` to turn these off:
+     *
+     * - A start tag closes the open elements it can't be nested in, such as `<p>` in an open `<p>`, `<li>` in an
+     *   open `<li>` or `<td>` in an open `<td>`.
+     * - A `<form>` inside an open `<form>` is ignored.
+     * - `</p>` without an open `<p>`, and `</br>`, produce an empty `<p>` and a `<br>`.
+     *
+     * With `false`, an end tag still closes the elements left open inside its element, and the end of the input
+     * still closes all open elements. Has no effect in `xmlMode`.
+     * @default true
+     */
+    openImpliesClose?: boolean;
 }
 
 /**
@@ -313,6 +327,8 @@ export class Parser implements Callbacks {
     private readonly recognizeSelfClosing: boolean;
     /** We are parsing HTML. Inverse of the `xmlMode` option. */
     private readonly htmlMode: boolean;
+    /** HTML mode with the `openImpliesClose` option on. */
+    private readonly impliesCloseEnabled: boolean;
     private readonly tokenizer: Tokenizer;
 
     private readonly buffers: string[] = [];
@@ -334,6 +350,8 @@ export class Parser implements Callbacks {
     ) {
         this.cbs = cbs ?? {};
         this.htmlMode = !this.options.xmlMode;
+        this.impliesCloseEnabled =
+            this.htmlMode && (options.openImpliesClose ?? true);
         this.lowerCaseTagNames = options.lowerCaseTags ?? this.htmlMode;
         this.lowerCaseAttributeNames =
             options.lowerCaseAttributeNames ?? this.htmlMode;
@@ -409,7 +427,7 @@ export class Parser implements Callbacks {
          * match "" on the stack.
          */
         if (
-            this.htmlMode &&
+            this.impliesCloseEnabled &&
             name === "form" &&
             (this.openCounts
                 ? this.openCounts.has("form")
@@ -420,7 +438,8 @@ export class Parser implements Callbacks {
         }
 
         const { resets } = this;
-        const impliesClose = this.htmlMode && openImpliesClose.get(name);
+        const impliesClose =
+            this.impliesCloseEnabled && openImpliesClose.get(name);
 
         if (impliesClose) {
             while (
@@ -671,12 +690,12 @@ export class Parser implements Callbacks {
                     this.popElement(true);
                 }
                 if (this.stack.length === pos + 1) this.popElement(false);
-            } else if (this.htmlMode && name === "p") {
+            } else if (this.impliesCloseEnabled && name === "p") {
                 // Implicit open before close
                 this.emitOpenTag("p");
                 this.closeCurrentTag(true);
             }
-        } else if (this.htmlMode && name === "br") {
+        } else if (this.impliesCloseEnabled && name === "br") {
             // We can't use `emitOpenTag` for implicit open, as `br` would be implicitly closed.
             this.cbs.onopentagname?.("br");
             this.cbs.onopentag?.("br", {}, true);
