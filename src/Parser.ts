@@ -11,6 +11,18 @@ const formTags = new Set([
     "datalist",
     "textarea",
 ]);
+/*
+ * Other form controls leave an open `<button>` alone: a button may contain
+ * them, and only another `<button>` closes it.
+ */
+const formControlTags = new Set([
+    "input",
+    "option",
+    "optgroup",
+    "select",
+    "datalist",
+    "textarea",
+]);
 const pTag = new Set(["p"]);
 const headingTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
 const tableSectionTags = new Set([
@@ -40,11 +52,11 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["h4", headingTags],
     ["h5", headingTags],
     ["h6", headingTags],
-    ["select", formTags],
-    ["input", formTags],
+    ["select", formControlTags],
+    ["input", formControlTags],
     ["button", formTags],
-    ["datalist", formTags],
-    ["textarea", formTags],
+    ["datalist", formControlTags],
+    ["textarea", formControlTags],
     ["option", new Set(["option"])],
     ["optgroup", new Set(["optgroup", "option"])],
     ["dd", ddtTags],
