@@ -588,9 +588,13 @@ export default class Tokenizer {
                 this.sectionStart = this.index;
             }
         } else if (c === CharCodes.Gt) {
-            this.state = State.Text;
-            if (!this.xmlMode) {
-                this.sectionStart = this.index + 1;
+            if (this.xmlMode) {
+                this.state = State.Text;
+            } else {
+                // A closing tag with an empty name; it closes nothing.
+                this.state = State.InClosingTagName;
+                this.sectionStart = this.index;
+                this.stateInClosingTagName(c);
             }
         } else {
             this.state = this.isTagStartChar(c)
