@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Parser, Tokenizer } from "./index.js";
-import type { Handler } from "./Parser.js";
+import type { Handler, ParserOptions } from "./Parser.js";
 
 const arrayIndex = /^\d+$/;
 
@@ -465,6 +465,48 @@ describe("API", () => {
             "<listing>",
             "</listing>",
         ]);
+    });
+
+    it("should drop a single line feed after <pre>, <listing> and <textarea>", () => {
+        const text = (html: string, options?: ParserOptions) => {
+            const chunks: string[] = [];
+            new Parser({ ontext: (data) => chunks.push(data) }, options).end(
+                html,
+            );
+            return chunks.join("");
+        };
+
+        expect(text("<pre>\nabc</pre>")).toBe("abc");
+        expect(text("<listing>\nabc</listing>")).toBe("abc");
+        expect(text("<textarea>\nabc</textarea>")).toBe("abc");
+
+        // Only one line feed is dropped.
+        expect(text("<pre>\n\nabc</pre>")).toBe("\nabc");
+        expect(text("<pre>\n")).toBe("");
+
+        // Newlines are not normalised, so a CRLF pair is dropped together.
+        expect(text("<pre>\r\nabc</pre>")).toBe("abc");
+        expect(text("<pre>\rabc</pre>")).toBe("\rabc");
+
+        // Other elements keep it, and so do elements inside <pre>.
+        expect(text("<span>\nabc</span>")).toBe("\nabc");
+        expect(text("<pre><span>\nabc</span></pre>")).toBe("\nabc");
+
+        // Something else comes first, so there is no line feed to drop.
+        expect(text("<pre><!-- x -->\nabc</pre>")).toBe("\nabc");
+        expect(text("<pre>&#10;abc</pre>")).toBe("\nabc");
+
+        // XML has no such rule.
+        expect(text("<pre>\nabc</pre>", { xmlMode: true })).toBe("\nabc");
+
+        // The line feed can arrive in its own chunk.
+        const chunks: string[] = [];
+        const parser = new Parser({ ontext: (data) => chunks.push(data) });
+        parser.write("<textarea>");
+        parser.write("\n");
+        parser.write("abc");
+        parser.end("</textarea>");
+        expect(chunks.join("")).toBe("abc");
     });
 
     it("should close an open <p> together with the previous list item", () => {

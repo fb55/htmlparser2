@@ -112,6 +112,8 @@ const voidElements = new Set([
 ]);
 
 const foreignContextElements = new Set(["math", "svg"]);
+/** Elements that drop a single line feed directly after their start tag. */
+const dropsLeadingNewline = new Set(["listing", "pre", "textarea"]);
 
 /**
  * Elements that can be used to integrate HTML content within foreign namespaces (e.g., SVG or MathML).
@@ -310,6 +312,12 @@ export class Parser implements Callbacks {
     private openTagStart = 0;
 
     private tagname = "";
+    /**
+     * Set when the start tag that just opened is `pre`, `listing` or
+     * `textarea`. The spec drops a single line feed directly after those
+     * start tags, so the next text event skips one.
+     */
+    private skipLeadingNewline = false;
     private attribname = "";
     private attribvalue = "";
     private attribs: null | { [key: string]: string } = null;
@@ -419,6 +427,8 @@ export class Parser implements Callbacks {
     private emitOpenTag(name: string) {
         this.openTagStart = this.startIndex;
         this.tagname = name;
+        this.skipLeadingNewline =
+            this.htmlMode && dropsLeadingNewline.has(name);
 
         /*
          * The spec ignores a second <form> when one is already open.
@@ -594,7 +604,29 @@ export class Parser implements Callbacks {
      * @internal
      */
     ontext(start: number, endIndex: number): void {
-        const data = this.getSlice(start, endIndex);
+        let data = this.getSlice(start, endIndex);
+
+        if (this.skipLeadingNewline) {
+            this.skipLeadingNewline = false;
+            const parent = this.stack[this.stack.length - 1];
+            const first = data.charCodeAt(0);
+            // The tokenizer does not normalise newlines, so a CRLF pair is dropped together.
+            const dropped =
+                first === 10 /* "\n" */
+                    ? 1
+                    : first === 13 /* "\r" */ && data.charCodeAt(1) === 10
+                      ? 2
+                      : 0;
+            if (dropped > 0 && dropsLeadingNewline.has(parent)) {
+                data = data.slice(dropped);
+                if (data.length === 0) {
+                    this.endIndex = endIndex - 1;
+                    this.startIndex = endIndex;
+                    return;
+                }
+            }
+        }
+
         this.endIndex = endIndex - 1;
         this.cbs.ontext?.(data);
         this.startIndex = endIndex;
@@ -606,6 +638,7 @@ export class Parser implements Callbacks {
      * @internal
      */
     ontextentity(cp: number, endIndex: number): void {
+        this.skipLeadingNewline = false;
         this.endIndex = endIndex - 1;
         this.cbs.ontext?.(fromCodePoint(cp));
         this.startIndex = endIndex;
@@ -676,6 +709,7 @@ export class Parser implements Callbacks {
      * @internal
      */
     onclosetag(start: number, endIndex: number): void {
+        this.skipLeadingNewline = false;
         this.endIndex = endIndex;
         const name = this.readTagName(start, endIndex);
 
@@ -843,6 +877,7 @@ export class Parser implements Callbacks {
      * @internal
      */
     oncomment(start: number, endIndex: number, offset: number): void {
+        this.skipLeadingNewline = false;
         this.endIndex = endIndex;
 
         this.cbs.oncomment?.(this.getSlice(start, endIndex - offset));
