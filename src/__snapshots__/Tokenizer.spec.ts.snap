@@ -501,6 +501,12 @@ exports[`Tokenizer > should handle entities > for trailing legacy entity 1`] = `
 exports[`Tokenizer > should ignore empty closing tags 1`] = `
 [
   [
+    "onclosetag",
+    2,
+    2,
+    2,
+  ],
+  [
     "onend",
   ],
 ]
@@ -1081,7 +1087,7 @@ exports[`Tokenizer > should terminate XML processing instructions on ?> 1`] = `
   [
     "onprocessinginstruction",
     2,
-    25,
+    26,
   ],
   [
     "onend",
