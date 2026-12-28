@@ -887,6 +887,9 @@ export class Parser implements Callbacks {
             this.writeIndex = 1;
         }
 
+        // A start tag left unfinished is dropped: `onopentag` was never called for it.
+        if (this.stack.at(-1) === this.tagname) this.stack.pop();
+
         if (this.cbs.onclosetag) {
             // Set the end index for all remaining tags
             this.endIndex = this.startIndex;

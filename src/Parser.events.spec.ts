@@ -348,6 +348,15 @@ describe("Events", () => {
         parser.end();
         expect(tags).toStrictEqual(["p", "p"]);
     });
+
+    it.each(['<div><span title="x', '<div><br title="x'])(
+        "should close only the finished tags at the end of %s",
+        (input) => {
+            const closed: string[] = [];
+            new Parser({ onclosetag: (name) => closed.push(name) }).end(input);
+            expect(closed).toStrictEqual(["div"]);
+        },
+    );
 });
 
 describe("Helper", () => {
