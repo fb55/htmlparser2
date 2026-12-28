@@ -183,13 +183,18 @@ describe("API", () => {
     });
 
     it("should include the whole closing tag in the position", () => {
-        const html = "<b>x</b >y<i>";
+        const cases = ["</b >", "</b\n>"].flatMap((closingTag) => [
+            { closingTag, xmlMode: false },
+            { closingTag, xmlMode: true },
+        ]);
 
-        for (const options of [{}, { xmlMode: true }]) {
+        for (const { closingTag, xmlMode } of cases) {
+            const html = `<b>x${closingTag}y<i>`;
+
             for (let split = 0; split <= html.length; split++) {
                 const sources: string[] = [];
                 const handler: Partial<Handler> = {};
-                const p = new Parser(handler, options);
+                const p = new Parser(handler, { xmlMode });
                 const addSource = () => {
                     sources.push(html.slice(p.startIndex, p.endIndex + 1));
                 };
@@ -203,7 +208,7 @@ describe("API", () => {
                 p.write(html.slice(split));
                 p.end();
 
-                expect(sources.slice(-3)).toEqual(["</b >", "y", "<i>"]);
+                expect(sources.slice(-3)).toEqual([closingTag, "y", "<i>"]);
             }
         }
     });
