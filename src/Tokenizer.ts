@@ -194,8 +194,6 @@ export default class Tokenizer {
 
     private currentSequence: Uint8Array = Sequences.Empty;
     private sequenceIndex = 0;
-    /** The first half of a character that the entity decoder emits as two surrogates. */
-    private highSurrogate = 0;
     /** Indicates whether the end of the input has been handled. */
     private finished = false;
     /** Counts `reset()` calls, so a callback's reset can be detected. */
@@ -1171,15 +1169,6 @@ export default class Tokenizer {
     }
 
     private emitCodePoint(cp: number, consumed: number): void {
-        // The decoder emits a character such as `&Afr;` as two surrogates; report it once.
-        if (cp >= 0xd8_00 && cp <= 0xdb_ff) {
-            this.highSurrogate = cp;
-            return;
-        }
-        if (cp >= 0xdc_00 && cp <= 0xdf_ff) {
-            cp = (this.highSurrogate - 0xd8_00) * 0x4_00 + cp + 0x24_00;
-        }
-
         if (
             this.baseState !== State.Text &&
             this.baseState !== State.InSpecialTag
