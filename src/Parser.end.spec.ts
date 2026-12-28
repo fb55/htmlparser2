@@ -83,6 +83,27 @@ describe("end() from a callback", () => {
         },
     );
 
+    it("should finish an end() from a callback on resume() when a later callback throws", () => {
+        const events: string[] = [];
+        let shouldThrow = true;
+        const parser = new Parser({
+            onopentag: () => parser.end(),
+            ontext(text) {
+                if (shouldThrow) {
+                    shouldThrow = false;
+                    throw new Error("thrown");
+                }
+                if (text === "y") events.push(text);
+            },
+            onclosetag: (name) => events.push(`/${name}`),
+            onend: () => events.push("end"),
+        });
+        expect(() => parser.write("<p>x</p>y")).toThrow("thrown");
+        expect(events).toStrictEqual([]);
+        parser.resume();
+        expect(events).toStrictEqual(["/p", "y", "end"]);
+    });
+
     it("should call onend last when end() comes during a resume() from a callback", () => {
         const events: string[] = [];
         let shouldResume = true;
@@ -97,11 +118,13 @@ describe("end() from a callback", () => {
                 events.push(name);
                 if (name === "i") parser.end();
             },
+            ontext: (text) => events.push(text),
             onend() {
                 events.push("end");
             },
         });
         parser.write("<p>x</p><i>w");
+        expect(events).toContain("w");
         expect(events.filter((event) => event === "end")).toHaveLength(1);
         expect(events.at(-1)).toBe("end");
     });
