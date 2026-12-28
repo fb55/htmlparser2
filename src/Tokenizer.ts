@@ -14,26 +14,19 @@ const enum CharCodes {
     CarriageReturn = 0xd, // "\r"
     Space = 0x20, // " "
     ExclamationMark = 0x21, // "!"
-    Number = 0x23, // "#"
     Amp = 0x26, // "&"
     SingleQuote = 0x27, // "'"
     DoubleQuote = 0x22, // '"'
     Dash = 0x2d, // "-"
     Slash = 0x2f, // "/"
-    Zero = 0x30, // "0"
-    Nine = 0x39, // "9"
-    Semi = 0x3b, // ";"
     Lt = 0x3c, // "<"
     Eq = 0x3d, // "="
     Gt = 0x3e, // ">"
     Questionmark = 0x3f, // "?"
     UpperA = 0x41, // "A"
     LowerA = 0x61, // "a"
-    UpperF = 0x46, // "F"
-    LowerF = 0x66, // "f"
     UpperZ = 0x5a, // "Z"
     LowerZ = 0x7a, // "z"
-    LowerX = 0x78, // "x"
     OpeningSquareBracket = 0x5b, // "["
 }
 
@@ -132,6 +125,8 @@ export interface Callbacks {
     isCurrentNodeForeign?(): boolean;
 }
 
+const encoder = new TextEncoder();
+
 /**
  * Sequences used to match longer strings.
  *
@@ -140,27 +135,19 @@ export interface Callbacks {
  */
 const Sequences = {
     Empty: new Uint8Array(0),
-    Cdata: new Uint8Array([0x43, 0x44, 0x41, 0x54, 0x41, 0x5b]), // CDATA[
-    CdataEnd: new Uint8Array([0x5d, 0x5d, 0x3e]), // ]]>
-    CommentEnd: new Uint8Array([0x2d, 0x2d, 0x21, 0x3e]), // `--!>`
-    Doctype: new Uint8Array([0x64, 0x6f, 0x63, 0x74, 0x79, 0x70, 0x65]), // `doctype`
-    IframeEnd: new Uint8Array([0x3c, 0x2f, 0x69, 0x66, 0x72, 0x61, 0x6d, 0x65]), // `</iframe`
-    NoembedEnd: new Uint8Array([
-        0x3c, 0x2f, 0x6e, 0x6f, 0x65, 0x6d, 0x62, 0x65, 0x64,
-    ]), // `</noembed`
-    NoframesEnd: new Uint8Array([
-        0x3c, 0x2f, 0x6e, 0x6f, 0x66, 0x72, 0x61, 0x6d, 0x65, 0x73,
-    ]), // `</noframes`
-    Plaintext: new Uint8Array([
-        0x3c, 0x2f, 0x70, 0x6c, 0x61, 0x69, 0x6e, 0x74, 0x65, 0x78, 0x74,
-    ]), // `</plaintext`
-    ScriptEnd: new Uint8Array([0x3c, 0x2f, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74]), // `</script`
-    StyleEnd: new Uint8Array([0x3c, 0x2f, 0x73, 0x74, 0x79, 0x6c, 0x65]), // `</style`
-    TitleEnd: new Uint8Array([0x3c, 0x2f, 0x74, 0x69, 0x74, 0x6c, 0x65]), // `</title`
-    TextareaEnd: new Uint8Array([
-        0x3c, 0x2f, 0x74, 0x65, 0x78, 0x74, 0x61, 0x72, 0x65, 0x61,
-    ]), // `</textarea`
-    XmpEnd: new Uint8Array([0x3c, 0x2f, 0x78, 0x6d, 0x70]), // `</xmp`
+    Cdata: encoder.encode("CDATA["),
+    CdataEnd: encoder.encode("]]>"),
+    CommentEnd: encoder.encode("--!>"),
+    Doctype: encoder.encode("doctype"),
+    IframeEnd: encoder.encode("</iframe"),
+    NoembedEnd: encoder.encode("</noembed"),
+    NoframesEnd: encoder.encode("</noframes"),
+    Plaintext: encoder.encode("</plaintext"),
+    ScriptEnd: encoder.encode("</script"),
+    StyleEnd: encoder.encode("</style"),
+    TitleEnd: encoder.encode("</title"),
+    TextareaEnd: encoder.encode("</textarea"),
+    XmpEnd: encoder.encode("</xmp"),
 };
 
 /**
@@ -178,10 +165,17 @@ const specialStartSequences = new Map<number, Uint8Array>([
     [Sequences.XmpEnd[2], Sequences.XmpEnd],
 ]);
 
+/** Whether `parse()` is running, i.e. the caller is inside one of the tokenizer's callbacks. */
+export let isParsing: (tokenizer: Tokenizer) => boolean;
+
 /**
  * Tokenizer implementation used by `Parser`.
  */
 export default class Tokenizer {
+    static {
+        isParsing = (tokenizer) => tokenizer.parsing;
+    }
+
     /** The current state the tokenizer is in. */
     private state = State.Text;
     /** The read buffer. */
@@ -207,10 +201,10 @@ export default class Tokenizer {
 
     private currentSequence: Uint8Array = Sequences.Empty;
     private sequenceIndex = 0;
-    /** Indicates whether the end of the input has been handled. */
-    private finished = false;
-    /** Counts `reset()` calls, so a callback's reset can be detected. */
-    private resets = 0;
+    /** Whether the end of the input has been handled, or `"pending"` after `end()` during `parse()`. */
+    private finished: boolean | "pending" = false;
+    /** `parse()` is running. */
+    private parsing = false;
     /** Indicates whether the tokenizer has been paused. */
     running = true;
 
@@ -570,34 +564,12 @@ export default class Tokenizer {
             this.stateText(c);
         }
     }
-
-    /**
-     * A callback may have reset the tokenizer and parsed new input; stay
-     * where it ended instead of letting the old token overwrite the new
-     * state. The parse loop advances `index` after the current state
-     * returns, so step back one position first.
-     */
-    private rewindAfterReset(): void {
-        if (this.finished) {
-            // The input was also ended and its trailing data emitted.
-            this.sectionStart = this.buffer.length + this.offset;
-            this.index = this.sectionStart - 1;
-        } else {
-            this.index--;
-        }
-    }
-
     private stateInTagName(c: number): void {
         if (!isEndOfTagSection(c)) {
             return;
         }
 
-        const { resets } = this;
         this.cbs.onopentagname(this.sectionStart, this.index);
-        if (this.resets !== resets) {
-            this.rewindAfterReset();
-            return;
-        }
         this.sectionStart = -1;
         this.state = State.BeforeAttributeName;
         this.stateBeforeAttributeName(c);
@@ -627,12 +599,7 @@ export default class Tokenizer {
             return;
         }
 
-        const { resets } = this;
         this.cbs.onclosetag(this.sectionStart, this.index);
-        if (this.resets !== resets) {
-            this.rewindAfterReset();
-            return;
-        }
         this.sectionStart = -1;
         this.state = State.AfterClosingTagName;
         this.stateAfterClosingTagName(c);
@@ -648,12 +615,7 @@ export default class Tokenizer {
     }
     private stateBeforeAttributeName(c: number): void {
         if (c === CharCodes.Gt) {
-            const { resets } = this;
             this.cbs.onopentagend(this.index);
-            if (this.resets !== resets) {
-                this.rewindAfterReset();
-                return;
-            }
             this.enterTagBody();
             this.sectionStart = this.index + 1;
         } else if (c === CharCodes.Slash) {
@@ -674,12 +636,7 @@ export default class Tokenizer {
      */
     private stateInSelfClosingTag(c: number): void {
         if (c === CharCodes.Gt) {
-            const { resets } = this;
             this.cbs.onselfclosingtag(this.index);
-            if (this.resets !== resets) {
-                this.rewindAfterReset();
-                return;
-            }
             this.sectionStart = this.index + 1;
 
             if (!this.recognizeSelfClosing) {
@@ -853,7 +810,7 @@ export default class Tokenizer {
             // Remember that we just consumed `?`, so the next `>` closes the PI.
             this.sequenceIndex = 1;
         } else if (c === CharCodes.Gt && this.sequenceIndex === 1) {
-            this.cbs.onprocessinginstruction(this.sectionStart, this.index - 1);
+            this.cbs.onprocessinginstruction(this.sectionStart, this.index);
             this.sequenceIndex = 0;
             this.state = State.Text;
             this.sectionStart = this.index + 1;
@@ -958,12 +915,24 @@ export default class Tokenizer {
         return this.index < this.buffer.length + this.offset && this.running;
     }
 
+    private parse() {
+        const { parsing } = this;
+        this.parsing = true;
+        try {
+            this.parseLoop();
+        } finally {
+            // A callback may throw, or parse in a nested call through `resume()`.
+            this.parsing = parsing;
+        }
+        if (this.finished === "pending") this.finish();
+    }
+
     /**
      * Iterates through the buffer, calling the function corresponding to the current state.
      *
      * States that are more likely to be hit are higher up, as a performance improvement.
      */
-    private parse() {
+    private parseLoop() {
         while (this.shouldContinue()) {
             const c = this.buffer.charCodeAt(this.index - this.offset);
             switch (this.state) {
@@ -1079,6 +1048,11 @@ export default class Tokenizer {
     }
 
     private finish() {
+        if (this.parsing) {
+            this.finished ||= "pending";
+            return;
+        }
+        if (!this.running || this.finished === true) return;
         this.finished = true;
         if (this.state === State.InEntity) {
             this.entityDecoder.end();
@@ -1123,12 +1097,11 @@ export default class Tokenizer {
     private handleTrailingMarkupDeclaration(endIndex: number): boolean {
         if (this.xmlMode) {
             switch (this.state) {
-                case State.InSpecialComment:
                 case State.BeforeComment:
                 case State.CDATASequence:
                 case State.DeclarationSequence:
                 case State.InDeclaration: {
-                    this.cbs.ontext(this.sectionStart, endIndex);
+                    // Unfinished markup is ignored, like an unfinished tag.
                     return true;
                 }
                 default: {
@@ -1226,8 +1199,11 @@ export default class Tokenizer {
         }
     }
 
+    /**
+     * Resets the tokenizer to its initial state. Don't call this from inside
+     * one of its callbacks; see `Parser#reset`.
+     */
     reset(): void {
-        this.resets++;
         this.state = State.Text;
         this.buffer = "";
         this.sectionStart = 0;
@@ -1247,8 +1223,9 @@ export default class Tokenizer {
         this.parse();
     }
 
+    /** Ends the input. Called from a callback, it ends once the current input is parsed. */
     end(): void {
-        if (this.running && !this.finished) this.finish();
+        this.finish();
     }
 
     pause(): void {
@@ -1257,8 +1234,10 @@ export default class Tokenizer {
 
     resume(): void {
         this.running = true;
-        if (!this.finished && this.index < this.buffer.length + this.offset) {
+        if (this.finished !== true && this.shouldContinue()) {
             this.parse();
+        } else if (this.finished === "pending") {
+            this.finish();
         }
     }
 }

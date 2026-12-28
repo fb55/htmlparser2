@@ -284,21 +284,23 @@ describe("Tokenizer", () => {
         },
     );
 
-    it("should not emit text for an unfinished XML processing instruction at EOF", () => {
-        const input = "a<?xml data?";
-        for (let split = 0; split <= input.length; split++) {
-            expect(
-                tokenize(
-                    (tokenizer) => {
-                        tokenizer.write(input.slice(0, split));
-                        tokenizer.write(input.slice(split));
-                        tokenizer.end();
-                    },
-                    { xmlMode: true },
-                ),
-            ).toEqual([["ontext", 0, 1], ["onend"]]);
-        }
-    });
+    it.each(["a<?xml data?", "a<!DOCTYPE foo", "a<!-", "a<![CDA"])(
+        "should not emit text for unfinished XML markup at EOF for %s",
+        (input) => {
+            for (let split = 0; split <= input.length; split++) {
+                expect(
+                    tokenize(
+                        (tokenizer) => {
+                            tokenizer.write(input.slice(0, split));
+                            tokenizer.write(input.slice(split));
+                            tokenizer.end();
+                        },
+                        { xmlMode: true },
+                    ),
+                ).toEqual([["ontext", 0, 1], ["onend"]]);
+            }
+        },
+    );
 
     it("should treat <!DOCTYPEhtml> as a declaration", () => {
         expect(tokenize("<!DOCTYPEhtml>")).toMatchSnapshot();
@@ -392,5 +394,26 @@ describe("Tokenizer", () => {
         tokenizer.end();
 
         expect(log).toMatchSnapshot();
+    });
+
+    it("should end on resume() after a callback ended and paused at the end of the input", () => {
+        const log: unknown[] = [];
+        const tokenizer: Tokenizer = new Tokenizer(
+            {},
+            new Proxy({} as Callbacks, {
+                get: (_, property) => () => {
+                    log.push(property);
+                    if (property === "onclosetag") {
+                        tokenizer.end();
+                        tokenizer.pause();
+                    }
+                },
+            }),
+        );
+        tokenizer.write("<p></p>");
+        expect(log).not.toContain("onend");
+        tokenizer.resume();
+        expect(log.at(-1)).toBe("onend");
+        expect(log.filter((event) => event === "onend")).toHaveLength(1);
     });
 });

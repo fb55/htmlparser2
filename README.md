@@ -100,7 +100,7 @@ All callbacks are optional. The handler object you pass to `Parser` may implemen
 | `onprocessinginstruction(name, data)` | Processing instruction (e.g. `<?xml ...?>`; XML mode only). Also `<!DOCTYPE ...>` in both modes, with a `!`-prefixed name.                        |
 | `oncommentend()`                      | Fires after a comment has ended.                                                                                                                  |
 | `onparserinit(parser)`                | Fires when the parser is initialized or reset.                                                                                                    |
-| `onreset()`                           | Fires when `parser.reset()` is called.                                                                                                            |
+| `onreset()`                           | Fires when `parser.reset()` is called. Call `parser.reset()` only after `onend` has returned or between `write()` calls, never from a handler.    |
 | `onend()`                             | Fires when parsing is complete.                                                                                                                   |
 | `onerror(error)`                      | Fires on error.                                                                                                                                   |
 
@@ -117,6 +117,7 @@ Without `recognizeCDATA` or `xmlMode`, SVG/MathML sends CDATA contents to `ontex
 | `recognizeSelfClosing`    | `boolean` | `xmlMode`  | Recognize self-closing tags (e.g. `<br/>`). Always enabled in `xmlMode`. If set in HTML, `/>` also closes raw-text and RCDATA elements, unlike browsers.   |
 | `recognizeCDATA`          | `boolean` | `xmlMode`  | Recognize CDATA sections as text. Always enabled in `xmlMode`.                                                                                             |
 | `detachStrings`           | `boolean` | `true`     | Copy input slices of 13 or more UTF-16 code units to release their backing input on V8. Other engines may still retain the input. `false` skips copying.   |
+| `openImpliesClose`        | `boolean` | `true`     | In HTML, let start tags close elements they can't be nested in, ignore nested forms, and turn stray `</p>` and `</br>` into elements.                      |
 
 ### Usage with streams
 
