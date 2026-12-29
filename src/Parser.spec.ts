@@ -511,6 +511,69 @@ describe("API", () => {
         ]);
     });
 
+    it("should close the previous <li> when elements are open inside it", () => {
+        expect(
+            tagEvents("<ul><li><address>a<li><div><p>b<li><span>c<li>d</ul>"),
+        ).toEqual([
+            "<ul>", "<li>", "<address>", "</address>", "</li>",
+            "<li>", "<div>", "<p>", "</p>", "</div>", "</li>",
+            "<li>", "<span>", "</span>", "</li>",
+            "<li>", "</li>", "</ul>",
+        ]);
+    });
+
+    it("should close the previous <dd> or <dt> when elements are open inside it", () => {
+        expect(tagEvents("<dl><dt><div>a<dd><span>b<dt>c</dl>")).toEqual([
+            "<dl>", "<dt>", "<div>", "</div>", "</dt>",
+            "<dd>", "<span>", "</span>", "</dd>",
+            "<dt>", "</dt>", "</dl>",
+        ]);
+    });
+
+    it("should close only the innermost list item", () => {
+        expect(tagEvents("<li>a<li>b<li>c")).toEqual([
+            "<li>", "</li>", "<li>", "</li>", "<li>", "</li>",
+        ]);
+        expect(tagEvents("<ul><li><ul><li>a<li>b</ul><li>c</ul>")).toEqual([
+            "<ul>", "<li>", "<ul>", "<li>", "</li>",
+            "<li>", "</li>", "</ul>", "</li>",
+            "<li>", "</li>", "</ul>",
+        ]);
+    });
+
+    it("should keep an <li> inside a special element in the previous <li>", () => {
+        expect(tagEvents("<ul><li><button>a<li>b</ul>")).toEqual([
+            "<ul>", "<li>", "<button>", "<li>", "</li>",
+            "</button>", "</li>", "</ul>",
+        ]);
+    });
+
+    it("should not close a previous <li> in foreign content", () => {
+        expect(tagEvents("<svg><li><div>a<li>b</svg>")).toEqual([
+            "<svg>", "<li>", "<div>", "<li>", "</li>",
+            "</div>", "</li>", "</svg>",
+        ]);
+    });
+
+    it("should not close a previous <li> when openImpliesClose is off", () => {
+        const events: string[] = [];
+        new Parser(
+            {
+                onopentagname(name) {
+                    events.push(`<${name}>`);
+                },
+                onclosetag(name) {
+                    events.push(`</${name}>`);
+                },
+            },
+            { openImpliesClose: false },
+        ).end("<ul><li><div>a<li>b</ul>");
+        expect(events).toEqual([
+            "<ul>", "<li>", "<div>", "<li>", "</li>",
+            "</div>", "</li>", "</ul>",
+        ]);
+    });
+
     it("should implicitly close <tbody> when <thead> opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
