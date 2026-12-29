@@ -453,10 +453,12 @@ export class Parser implements Callbacks {
                     this.stack[this.stack.length - 1] === "colgroup" &&
                     this.isInForeignContext()
                 ) &&
-                // `rb` and `rtc` only take part directly in a `ruby` or its `rtc`.
-                (!rubyTags.has(this.stack[this.stack.length - 1]) ||
-                    (impliesClose === rtpTags &&
-                        this.stack[this.stack.length - 1] !== "rb") ||
+                /*
+                 * `rt` and `rp` close each other anywhere. With `rb` or `rtc`, the
+                 * parent has to be a `ruby`, or an `rtc` in a `ruby`.
+                 */
+                ((impliesClose !== rubyTags &&
+                    this.stack[this.stack.length - 1] !== "rb") ||
                     this.stack[this.stack.length - 2] === "ruby" ||
                     (this.stack[this.stack.length - 2] === "rtc" &&
                         this.stack[this.stack.length - 3] === "ruby")) &&
