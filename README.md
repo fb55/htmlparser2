@@ -201,9 +201,10 @@ Or, if you'd prefer a jQuery-like API, use [`cheerio`](https://github.com/cheeri
 
 ### Modifying and serializing the DOM
 
-Use `DomUtils` to modify the tree, and [`dom-serializer`](https://github.com/cheeriojs/dom-serializer) (also available as `DomUtils.getOuterHTML`) to serialize it back to HTML:
+Use `DomUtils` to modify the tree, and [`dom-serializer`](https://github.com/cheeriojs/dom-serializer) (installed separately, with `npm install dom-serializer`) to serialize it back to HTML:
 
 ```js
+import render from "dom-serializer";
 import * as htmlparser2 from "htmlparser2";
 
 const dom = htmlparser2.parseDocument(`<ul><li>Apple</li><li>Orange</li></ul>`);
@@ -213,7 +214,7 @@ const items = htmlparser2.DomUtils.getElementsByTagName("li", dom);
 htmlparser2.DomUtils.removeElement(items[0]);
 
 // Serialize back to HTML
-const html = htmlparser2.DomUtils.getOuterHTML(dom);
+const html = render(dom);
 // "<ul><li>Orange</li></ul>"
 ```
 
