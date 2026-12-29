@@ -161,6 +161,46 @@ describe("API", () => {
         expect(onclosetag).toHaveBeenNthCalledWith(2, "hr", 9);
     });
 
+    it("should include the whole closing tag in the position", () => {
+        const cases = ["</b >", "</b\n>"].flatMap((closingTag) => [
+            { closingTag, xmlMode: false },
+            { closingTag, xmlMode: true },
+        ]);
+
+        for (const { closingTag, xmlMode } of cases) {
+            const html = `<b>x${closingTag}y<i>`;
+
+            for (let split = 0; split <= html.length; split++) {
+                const sources: string[] = [];
+                const handler: Partial<Handler> = {};
+                const p = new Parser(handler, { xmlMode });
+                const addSource = () => {
+                    sources.push(html.slice(p.startIndex, p.endIndex + 1));
+                };
+                handler.onopentag = addSource;
+                handler.ontext = addSource;
+                handler.onclosetag = (_name, isImplied) => {
+                    if (!isImplied) addSource();
+                };
+
+                p.write(html.slice(0, split));
+                p.write(html.slice(split));
+                p.end();
+
+                expect(sources.slice(-3)).toEqual([closingTag, "y", "<i>"]);
+            }
+        }
+    });
+
+    it("should ignore a closing tag left unfinished at EOF", () => {
+        const onclosetag = vi.fn();
+
+        new Parser({ onclosetag }).end("<b>x</b ");
+
+        // The element is closed by the end of the input instead.
+        expect(onclosetag.mock.calls).toEqual([["b", true]]);
+    });
+
     it("should preserve declaration names outside of HTML mode", () => {
         const onprocessinginstruction = vi.fn();
 
@@ -266,6 +306,27 @@ describe("API", () => {
 
         p.write("</p>");
         expect(isCalled).toBe(true);
+    });
+
+    it("should not count an ignored `</>` as part of the next node", () => {
+        const html = "a</>b</><i></>&amp;</i></><!--c-->";
+        const nodes: string[] = [];
+        const handler: Partial<Handler> = {};
+        const parser = new Parser(handler);
+        const add = () => {
+            nodes.push(html.slice(parser.startIndex, parser.endIndex + 1));
+        };
+        handler.onopentag = add;
+        handler.onclosetag = add;
+        handler.ontext = add;
+        handler.oncomment = add;
+
+        for (const character of html) {
+            parser.write(character);
+        }
+        parser.end();
+
+        expect(nodes).toEqual(["a", "b", "<i>", "&amp;", "</i>", "<!--c-->"]);
     });
 
     it("should parse <__proto__> (#387)", () => {

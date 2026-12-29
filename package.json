@@ -45,11 +45,7 @@
     "types": "./dist/index.d.ts",
     "files": [
         "dist",
-        "src",
-        "!**/*.spec.ts",
-        "!src/**/__tests__/**",
-        "!src/**/__fixtures__/**",
-        "!src/**/__snapshots__/**"
+        "!**/*.map"
     ],
     "scripts": {
         "build": "tsc",
@@ -71,7 +67,7 @@
         "entities": "^9.0.0"
     },
     "devDependencies": {
-        "@biomejs/biome": "^2.6.11",
+        "@biomejs/biome": "^2.6.12",
         "@feedic/eslint-config": "^0.5.0",
         "@types/node": "^26.6.12",
         "eslint": "^10.17.0",
