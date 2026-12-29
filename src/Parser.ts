@@ -220,7 +220,7 @@ export interface ParserOptions {
 
     /**
      * If set to `true`, self-closing tags will trigger the onclosetag event even if xmlMode is not set to `true`.
-     * NOTE: If xmlMode is set to `true` then self-closing tags will always be recognized.
+     * In xmlMode, self-closing tags are recognized unless this is explicitly set to `false`.
      * @default xmlMode
      */
     recognizeSelfClosing?: boolean;
