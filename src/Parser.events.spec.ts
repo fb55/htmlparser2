@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import * as helper from "./__fixtures__/testHelper.js";
 import { Parser, type ParserOptions } from "./Parser.js";
 

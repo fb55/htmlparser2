@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { Parser, Tokenizer } from "./index.js";
 import type { Handler } from "./Parser.js";
 

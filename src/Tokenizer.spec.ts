@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { Parser, Tokenizer } from "./index.js";
 import type { Callbacks } from "./Tokenizer.js";
 

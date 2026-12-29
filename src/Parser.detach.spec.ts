@@ -1,6 +1,8 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
+
 import { describe, expect, it } from "vitest";
+
 import { Parser, type ParserOptions } from "./Parser.js";
 
 // V8 lets a slice of 13 or more characters share the string it was cut from.

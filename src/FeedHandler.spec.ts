@@ -1,5 +1,7 @@
 import fs from "node:fs/promises";
+
 import { describe, expect, it } from "vitest";
+
 import { parseFeed } from "./index.js";
 
 const documents = new URL("__fixtures__/Documents/", import.meta.url);
