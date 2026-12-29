@@ -116,6 +116,9 @@ const voidElements = new Set([
 
 const foreignContextElements = new Set(["math", "svg"]);
 
+// Table tags inside a nested `table` or `template` don't close a `caption` outside it.
+const captionScopeElements = new Set(["caption", "table", "template"]);
+
 /**
  * Elements that can be used to integrate HTML content within foreign namespaces (e.g., SVG or MathML).
  *
@@ -324,6 +327,12 @@ export class Parser implements Callbacks {
      */
     private openCounts: Map<string, number> | null = null;
     private readonly foreignContext: ForeignContext[];
+    /**
+     * Positions in `stack` of the open HTML `caption`, and of each `caption`,
+     * `table` and `template` inside it. If the last one is a `caption`, the
+     * next table tag closes it. Empty if no `caption` is open.
+     */
+    private readonly captionPositions: number[] = [];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
     private readonly lowerCaseAttributeNames: boolean;
@@ -445,45 +454,21 @@ export class Parser implements Callbacks {
             this.impliesCloseEnabled && openImpliesClose.get(name);
 
         if (impliesClose) {
-            /*
-             * Table content also closes a `caption` that has open children
-             * (eg. `<caption><span>cap<tbody>`): pop through the children
-             * until the caption itself is closed. A nested `table` or
-             * `template` starts its own caption scope, so the scan stops
-             * there; so does a foreign element or an HTML integration
-             * point inside one, as a caption outside it is not in scope.
-             * The `openCounts` check keeps the scan from running on every
-             * table opener when no caption is open at all.
-             */
             if (
+                this.captionPositions.length > 0 &&
                 impliesClose.has("caption") &&
-                !this.isInForeignContext() &&
-                (!this.openCounts || this.openCounts.has("caption"))
+                !this.isInForeignContext()
             ) {
-                const isInForeign = this.foreignContext.some(
-                    (context) => context !== ForeignContext.None,
-                );
-                for (let index = this.stack.length - 1; index >= 0; index--) {
-                    const open = this.stack[index];
-                    if (open === "table" || open === "template") break;
-                    if (
-                        isInForeign &&
-                        (foreignContextElements.has(open) ||
-                            htmlIntegrationElements.has(open))
-                    ) {
-                        break;
-                    }
-                    if (open === "caption") {
-                        while (this.stack.length > index) {
-                            this.popElement(true);
-                            // A callback may have reset the parser.
-                            if (this.resets !== resets) return;
-                        }
-                        break;
-                    }
+                const position =
+                    this.captionPositions[this.captionPositions.length - 1];
+
+                // The `caption` closes with everything in it.
+                while (this.stack[position] === "caption") {
+                    this.popElement(true);
+                    // A callback may have reset the parser.
+                    if (this.resets !== resets) return;
                 }
             }
-
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&
@@ -492,7 +477,8 @@ export class Parser implements Callbacks {
                  * `caption` or `colgroup`.
                  */
                 !(
-                    (this.stack[this.stack.length - 1] === "caption" ||
+                    (name === "caption" ||
+                        this.stack[this.stack.length - 1] === "caption" ||
                         this.stack[this.stack.length - 1] === "colgroup") &&
                     this.isInForeignContext()
                 ) &&
@@ -523,6 +509,14 @@ export class Parser implements Callbacks {
             }
 
             if (this.htmlMode) {
+                if (
+                    (name === "caption" || this.captionPositions.length > 0) &&
+                    captionScopeElements.has(name) &&
+                    !this.isInForeignContext()
+                ) {
+                    this.captionPositions.push(this.stack.length - 1);
+                }
+
                 if (name === "svg") {
                     this.foreignContext.push(ForeignContext.Svg);
                 } else if (name === "math") {
@@ -572,6 +566,13 @@ export class Parser implements Callbacks {
                 htmlIntegrationElements.has(element))
         ) {
             this.foreignContext.pop();
+        }
+        if (
+            this.captionPositions.length > 0 &&
+            this.captionPositions[this.captionPositions.length - 1] ===
+                this.stack.length
+        ) {
+            this.captionPositions.pop();
         }
         this.cbs.onclosetag?.(element, isImplied);
     }
@@ -964,6 +965,7 @@ export class Parser implements Callbacks {
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);
         this.buffers.length = 0;
+        this.captionPositions.length = 0;
         this.foreignContext.length = 0;
         this.foreignContext.unshift(ForeignContext.None);
         this.bufferOffset = 0;

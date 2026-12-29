@@ -486,10 +486,10 @@ describe("API", () => {
         ]);
     });
 
-    it("should not close a <caption> across a foreign integration point", () => {
+    it("should close a <caption> through SVG and the HTML in it", () => {
         expect(
             tagEvents(
-                "<table><caption><svg><caption><foreignObject><td></foreignObject></caption></svg></caption></table>",
+                "<table><caption><svg><caption><foreignObject><b>a<td>b</table>",
             ),
         ).toEqual([
             "<table>",
@@ -497,30 +497,76 @@ describe("API", () => {
             "<svg>",
             "<caption>",
             "<foreignObject>",
+            "<b>",
+            "</b>",
+            "</foreignObject>",
+            "</caption>",
+            "</svg>",
+            "</caption>",
             "<td>",
             "</td>",
-            "</foreignObject>",
-            "</caption>",
-            "</svg>",
-            "</caption>",
             "</table>",
         ]);
+    });
+
+    it("should close a <caption> in a table inside SVG", () => {
         expect(
             tagEvents(
-                "<table><caption><svg><foreignObject><caption></foreignObject></svg></caption></table>",
+                "<svg><desc><table><caption><desc>a<tbody></table></desc></svg>",
             ),
+        ).toEqual([
+            "<svg>",
+            "<desc>",
+            "<table>",
+            "<caption>",
+            "<desc>",
+            "</desc>",
+            "</caption>",
+            "<tbody>",
+            "</tbody>",
+            "</table>",
+            "</desc>",
+            "</svg>",
+        ]);
+    });
+
+    it("should close a <caption> after a nested table has closed", () => {
+        expect(
+            tagEvents("<table><caption><table></table><b>a<tr></table>"),
         ).toEqual([
             "<table>",
             "<caption>",
-            "<svg>",
-            "<foreignObject>",
-            "<caption>",
+            "<table>",
+            "</table>",
+            "<b>",
+            "</b>",
             "</caption>",
-            "</foreignObject>",
-            "</svg>",
-            "</caption>",
+            "<tr>",
+            "</tr>",
             "</table>",
         ]);
+    });
+
+    it("should keep a <caption> nested in an SVG <td>", () => {
+        expect(tagEvents("<svg><td><caption></svg>")).toEqual([
+            "<svg>",
+            "<td>",
+            "<caption>",
+            "</caption>",
+            "</td>",
+            "</svg>",
+        ]);
+    });
+
+    it("should forget an open <caption> on reset", () => {
+        const onclosetag = vi.fn();
+        const parser = new Parser({ onclosetag });
+
+        parser.write("<table><caption><b>");
+        parser.reset();
+        parser.write("<svg><caption><foreignObject><tr>");
+
+        expect(onclosetag).not.toHaveBeenCalled();
     });
 
     it("should close a <caption> across an HTML <desc>", () => {
