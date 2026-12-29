@@ -23,7 +23,7 @@ function runTest(input: string, options?: ParserOptions) {
                 expect(actual).toEqual(firstResult);
                 resolve();
             } else {
-                firstResult = actual;
+                firstResult = actual?.slice();
                 expect(actual).toMatchSnapshot();
             }
         });
