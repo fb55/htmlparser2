@@ -486,6 +486,19 @@ describe("API", () => {
         ]);
     });
 
+    it.each(["TABLE", "TemPlate"])(
+        "should not close a <caption> across a <%s> with lowerCaseTags off",
+        (name) => {
+            const onclosetag = vi.fn();
+
+            new Parser({ onclosetag }, { lowerCaseTags: false }).write(
+                `<table><caption><${name}><tr>`,
+            );
+
+            expect(onclosetag).not.toHaveBeenCalled();
+        },
+    );
+
     it("should close a <caption> through SVG and the HTML in it", () => {
         expect(
             tagEvents(
@@ -554,6 +567,17 @@ describe("API", () => {
             "<caption>",
             "</caption>",
             "</td>",
+            "</svg>",
+        ]);
+    });
+
+    it("should keep a <td> nested in an SVG <caption>", () => {
+        expect(tagEvents("<svg><caption><td></svg>")).toEqual([
+            "<svg>",
+            "<caption>",
+            "<td>",
+            "</td>",
+            "</caption>",
             "</svg>",
         ]);
     });

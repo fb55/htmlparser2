@@ -116,9 +116,6 @@ const voidElements = new Set([
 
 const foreignContextElements = new Set(["math", "svg"]);
 
-// Table tags inside a nested `table` or `template` don't close a `caption` outside it.
-const captionScopeElements = new Set(["caption", "table", "template"]);
-
 /**
  * Elements that can be used to integrate HTML content within foreign namespaces (e.g., SVG or MathML).
  *
@@ -510,8 +507,11 @@ export class Parser implements Callbacks {
 
             if (this.htmlMode) {
                 if (
-                    (name === "caption" || this.captionPositions.length > 0) &&
-                    captionScopeElements.has(name) &&
+                    (name === "caption" ||
+                        (this.captionPositions.length > 0 &&
+                            ["table", "template"].includes(
+                                name.toLowerCase(),
+                            ))) &&
                     !this.isInForeignContext()
                 ) {
                     this.captionPositions.push(this.stack.length - 1);
