@@ -555,6 +555,18 @@ describe("API", () => {
         ]);
     });
 
+    it.each(["option", "optgroup", "datalist"])(
+        "should keep a <button> inside <%s>",
+        (name) => {
+            expect(tagEvents(`<${name}><button>A</button></${name}>`)).toEqual([
+                `<${name}>`,
+                "<button>",
+                "</button>",
+                `</${name}>`,
+            ]);
+        },
+    );
+
     it("should implicitly close <td> when <th> opens", () => {
         const onclosetag = vi.fn();
         const onopentagname = vi.fn();
