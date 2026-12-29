@@ -889,8 +889,19 @@ describe("API", () => {
     it("should support custom tokenizer", () => {
         class CustomTokenizer extends Tokenizer {}
 
-        const p = new Parser({}, { Tokenizer: CustomTokenizer });
-        // @ts-expect-error Accessing private tokenizer here
-        expect(p.tokenizer).toBeInstanceOf(CustomTokenizer);
+        let isCustomTokenizer = false;
+        const p = new Parser(
+            {
+                onparserinit(current) {
+                    isCustomTokenizer =
+                        // @ts-expect-error Accessing private tokenizer here
+                        current.tokenizer instanceof CustomTokenizer;
+                },
+            },
+            { Tokenizer: CustomTokenizer },
+        );
+        p.end();
+
+        expect(isCustomTokenizer).toBe(true);
     });
 });
