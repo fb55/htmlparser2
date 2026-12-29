@@ -200,13 +200,13 @@ export interface ParserOptions {
     decodeEntities?: boolean;
 
     /**
-     * Lowercase tag names. In HTML mode only ASCII capitals are lowercased.
+     * Lowercase tag names: only A–Z in HTML, by Unicode rules in XML mode.
      * @default !xmlMode
      */
     lowerCaseTags?: boolean;
 
     /**
-     * Lowercase attribute names. In HTML mode only ASCII capitals are lowercased.
+     * Lowercase attribute names: only A–Z in HTML, by Unicode rules in XML mode.
      * This has noticeable impact on speed.
      * @default !xmlMode
      */
@@ -299,6 +299,7 @@ export interface Handler {
 }
 
 const reNonAscii = /\P{ASCII}/u;
+const reCapitals = /[A-Z]+/g;
 const reNameEnd = /\s|\//;
 
 /**
@@ -368,23 +369,13 @@ export class Parser implements Callbacks {
     }
 
     private lowerCaseName(name: string): string {
-        // HTML folds only ASCII letters. Keep the native fast path for ASCII names.
-        if (!(this.htmlMode && reNonAscii.test(name))) {
-            return name.toLowerCase();
+        const lower = name.toLowerCase();
+        // HTML lowercases only A–Z. For ASCII names the result is the same.
+        if (!this.htmlMode || lower === name || !reNonAscii.test(name)) {
+            return lower;
         }
 
-        // Bound temporary storage and the argument count for fromCharCode.
-        const buffer = new Uint16Array(Math.min(name.length, 4096));
-        let result = "";
-        for (let start = 0; start < name.length; start += buffer.length) {
-            const size = Math.min(buffer.length, name.length - start);
-            for (let index = 0; index < size; index++) {
-                const code = name.charCodeAt(start + index);
-                buffer[index] = code >= 65 && code <= 90 ? code + 32 : code;
-            }
-            result += String.fromCharCode(...buffer.subarray(0, size));
-        }
-        return result;
+        return name.replace(reCapitals, (capitals) => capitals.toLowerCase());
     }
 
     /**
