@@ -23,7 +23,31 @@ const tableSectionTags = new Set([
     "th",
 ]);
 const ddtTags = new Set(["dd", "dt", "p"]);
+const liTag = new Set(["li"]);
+const ddDtTags = new Set(["dd", "dt"]);
+const listItemTags = new Set(["li", "dd", "dt"]);
 const rtpTags = new Set(["rt", "rp"]);
+
+/**
+ * Elements in the HTML spec's "special" category. A new `li`, `dd` or `dt`
+ * only closes the previous item if no special element other than `address`,
+ * `div` or `p` is open inside it.
+ */
+const specialElements = new Set([
+    "address", "applet", "area", "article", "aside", "base", "basefont",
+    "bgsound", "blockquote", "body", "br", "button", "caption", "center",
+    "col", "colgroup", "dd", "details", "dir", "div", "dl", "dt", "embed",
+    "fieldset", "figcaption", "figure", "footer", "form", "frame",
+    "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header",
+    "hgroup", "hr", "html", "iframe", "img", "input", "keygen", "li",
+    "link", "listing", "main", "marquee", "menu", "meta", "nav", "noembed",
+    "noframes", "noscript", "object", "ol", "p", "param", "plaintext",
+    "pre", "script", "search", "section", "select", "source", "style",
+    "summary", "table", "tbody", "td", "template", "textarea", "tfoot",
+    "th", "thead", "title", "tr", "track", "ul", "wbr", "xmp",
+    // MathML text integration points and SVG elements in the special category.
+    "mi", "mo", "mn", "ms", "mtext", "annotation-xml", "foreignObject", "desc",
+]);
 
 const openImpliesClose = new Map<string, Set<string>>([
     ["colgroup", new Set(["colgroup"])],
@@ -416,6 +440,51 @@ export class Parser implements Callbacks {
         return name;
     }
 
+    /**
+     * Close the previous `li`, `dd` or `dt` when a new one starts, following
+     * the HTML spec's loop for these start tags: scan the stack of open
+     * elements from the top, passing ordinary elements and `address`, `div`
+     * and `p`, and stop at any other special element. If a previous item is
+     * found, pop everything up to and including it.
+     * @param name The start tag being emitted: `li`, `dd` or `dt`.
+     * @param resets The reset count when the start tag began processing, so
+     * a callback resetting the parser stops the pops.
+     * @returns Whether a previous item was closed.
+     */
+    private closePreviousListItem(name: string, resets: number): boolean {
+        const targets = name === "li" ? liTag : ddDtTags;
+        const { openCounts } = this;
+        if (
+            openCounts &&
+            ![...targets].some((target) => openCounts.has(target))
+        ) {
+            return false;
+        }
+
+        let index = this.stack.length - 1;
+        while (index >= 0) {
+            const element = this.stack[index];
+            if (targets.has(element)) break;
+            if (
+                specialElements.has(element) &&
+                element !== "address" &&
+                element !== "div" &&
+                element !== "p"
+            ) {
+                return false;
+            }
+            index--;
+        }
+        if (index < 0) return false;
+
+        while (this.stack.length > index) {
+            this.popElement(true);
+            // A callback may have reset the parser.
+            if (this.resets !== resets) return true;
+        }
+        return true;
+    }
+
     private emitOpenTag(name: string) {
         this.openTagStart = this.startIndex;
         this.tagname = name;
@@ -441,7 +510,21 @@ export class Parser implements Callbacks {
         const impliesClose =
             this.impliesCloseEnabled && openImpliesClose.get(name);
 
-        if (impliesClose) {
+        /*
+         * A new `li`, `dd` or `dt` also closes the previous item when
+         * ordinary elements (or `address`, `div` or `p`) are still open
+         * inside it, which the contiguous check below can't see. In foreign
+         * content these tags are not list items, so they close nothing.
+         */
+        const didCloseListItem =
+            this.impliesCloseEnabled &&
+            listItemTags.has(name) &&
+            !this.isInForeignContext() &&
+            this.closePreviousListItem(name, resets);
+        // A callback may have reset the parser.
+        if (this.resets !== resets) return;
+
+        if (impliesClose && !didCloseListItem) {
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&
