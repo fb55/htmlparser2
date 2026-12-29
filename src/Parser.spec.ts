@@ -526,6 +526,35 @@ describe("API", () => {
         ]);
     });
 
+    it("should implicitly close a <p> in a <th> when <td> opens", () => {
+        expect(tagEvents("<table><tr><th><p>a<td>b</table>")).toEqual([
+            "<table>",
+            "<tr>",
+            "<th>",
+            "<p>",
+            "</p>",
+            "</th>",
+            "<td>",
+            "</td>",
+            "</tr>",
+            "</table>",
+        ]);
+    });
+
+    it.each(["td", "th", "tr", "thead", "tbody", "tfoot"])(
+        "should keep a <p> outside a cell open when <%s> opens",
+        (name) => {
+            expect(tagEvents(`<div><p>a<${name}>b</div>`)).toEqual([
+                "<div>",
+                "<p>",
+                `<${name}>`,
+                `</${name}>`,
+                "</p>",
+                "</div>",
+            ]);
+        },
+    );
+
     it("should implicitly close table sections when another section opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();

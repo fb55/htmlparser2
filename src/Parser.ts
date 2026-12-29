@@ -451,6 +451,11 @@ export class Parser implements Callbacks {
                     this.stack[this.stack.length - 1] === "colgroup" &&
                     this.isInForeignContext()
                 ) &&
+                // A table tag closes a `p` only directly in a cell.
+                (this.stack[this.stack.length - 1] !== "p" ||
+                    !impliesClose.has("td") ||
+                    this.stack[this.stack.length - 2] === "td" ||
+                    this.stack[this.stack.length - 2] === "th") &&
                 // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
                 (name !== "hr" ||
                     this.stack[this.stack.length - 1] === "p" ||
