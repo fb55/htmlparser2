@@ -702,6 +702,26 @@ describe("API", () => {
         expect(texts).toStrictEqual(["inside", "one", "two"]);
     });
 
+    it("should release text without an `ontext` callback, and report it once one is added", () => {
+        const handler: Partial<Handler> = {};
+        const parser = new Parser(handler);
+        const { buffers } = parser as unknown as Record<string, string[]>;
+
+        for (let index = 0; index < 50; index++) parser.write("some text ");
+        expect(buffers.length).toBeLessThan(3);
+        expect([parser.startIndex, parser.endIndex]).toStrictEqual([500, 499]);
+
+        const ontext = vi.fn();
+        handler.ontext = ontext;
+        parser.write("<b>bold");
+        delete handler.ontext;
+        parser.end(" and more");
+
+        expect(ontext.mock.calls).toStrictEqual([["bold"]]);
+        expect(buffers).toStrictEqual([" and more"]);
+        expect([parser.startIndex, parser.endIndex]).toStrictEqual([516, 515]);
+    });
+
     it("should release buffered chunks in linear work at end of input", () => {
         const parser = new Parser({});
         const state = parser as unknown as { buffers: string[] };

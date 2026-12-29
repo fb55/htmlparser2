@@ -556,9 +556,7 @@ export class Parser implements Callbacks {
             return "";
         }
 
-        while (start - this.bufferOffset >= this.buffers[0].length) {
-            this.shiftBuffer();
-        }
+        this.releaseBuffers(start);
 
         let slice = this.buffers[0].slice(
             start - this.bufferOffset,
@@ -580,6 +578,16 @@ export class Parser implements Callbacks {
             : ` ${slice}`.slice(1);
     }
 
+    /**
+     * Drop the buffers that end before an index.
+     * @param index Index of the first character that is still needed.
+     */
+    private releaseBuffers(index: number): void {
+        while (index - this.bufferOffset >= this.buffers[0].length) {
+            this.shiftBuffer();
+        }
+    }
+
     private shiftBuffer(): void {
         this.bufferOffset += this.buffers[0].length;
         this.writeIndex--;
@@ -594,9 +602,10 @@ export class Parser implements Callbacks {
      * @internal
      */
     ontext(start: number, endIndex: number): void {
-        const data = this.getSlice(start, endIndex);
         this.endIndex = endIndex - 1;
-        this.cbs.ontext?.(data);
+        // Without an `ontext` callback, no slice is cut, but read chunks still have to go.
+        this.releaseBuffers(start);
+        this.cbs.ontext?.(this.getSlice(start, endIndex));
         this.startIndex = endIndex;
     }
 
