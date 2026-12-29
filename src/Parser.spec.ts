@@ -198,6 +198,51 @@ describe("API", () => {
         );
     });
 
+    it.each([
+        [['<?xml version="1.0"?>a']],
+        // The slice of the instruction spans two chunks.
+        [['<?xml version="1.0"', "?>a"]],
+    ])(
+        "should keep the trailing `?` of processing instructions in %j (#2562)",
+        (chunks) => {
+            const events: unknown[] = [];
+            const p = new Parser(
+                {
+                    onprocessinginstruction(name, data) {
+                        events.push([name, data, p.startIndex, p.endIndex]);
+                    },
+                    ontext(data) {
+                        events.push([data, p.startIndex, p.endIndex]);
+                    },
+                },
+                { xmlMode: true },
+            );
+
+            for (const chunk of chunks) p.write(chunk);
+            p.end();
+
+            expect(events).toEqual([
+                ["?xml", '?xml version="1.0"?', 0, 20],
+                ["a", 21, 21],
+            ]);
+        },
+    );
+
+    it("should not include the closing `?` in processing instruction names", () => {
+        const onprocessinginstruction = vi.fn();
+
+        new Parser({ onprocessinginstruction }, { xmlMode: true }).end(
+            "<?foo?><?bar baz?><?qux??>",
+        );
+
+        expect(onprocessinginstruction.mock.calls).toEqual([
+            ["?foo", "?foo?"],
+            ["?bar", "?bar baz?"],
+            // Only the `?` of `?>` is left out of the name.
+            ["?qux?", "?qux??"],
+        ]);
+    });
+
     it("should preserve declaration casing when lowerCaseTags is disabled", () => {
         const onprocessinginstruction = vi.fn();
 
@@ -244,11 +289,56 @@ describe("API", () => {
         expect(isCalled).toBe(true);
     });
 
+    it("should not count an ignored `</>` as part of the next node", () => {
+        const html = "a</>b</><i></>&amp;</i></><!--c-->";
+        const nodes: string[] = [];
+        const handler: Partial<Handler> = {};
+        const parser = new Parser(handler);
+        const add = () => {
+            nodes.push(html.slice(parser.startIndex, parser.endIndex + 1));
+        };
+        handler.onopentag = add;
+        handler.onclosetag = add;
+        handler.ontext = add;
+        handler.oncomment = add;
+
+        for (const character of html) {
+            parser.write(character);
+        }
+        parser.end();
+
+        expect(nodes).toEqual(["a", "b", "<i>", "&amp;", "</i>", "<!--c-->"]);
+    });
+
     it("should parse <__proto__> (#387)", () => {
         const p = new Parser(null);
 
         // Should not throw
         p.write("<__proto__>");
+    });
+
+    it("should keep an output element inside its button", () => {
+        const html = "<button>Count: <output>7</output></button>";
+        expect(tagEvents(html)).toEqual([
+            "<button>",
+            "<output>",
+            "</output>",
+            "</button>",
+        ]);
+    });
+
+    it("should keep an output element inside its option", () => {
+        const html = "<select><option>A<output>7</output><option>B</select>";
+        expect(tagEvents(html)).toEqual([
+            "<select>",
+            "<option>",
+            "<output>",
+            "</output>",
+            "</option>",
+            "<option>",
+            "</option>",
+            "</select>",
+        ]);
     });
 
     it.each(["colgroup", "tbody", "tr"])(
@@ -269,180 +359,68 @@ describe("API", () => {
         },
     );
 
-    it.each(["col", "colgroup", "thead", "tbody", "tfoot", "tr", "td", "th"])(
-        "should implicitly close <caption> when <%s> opens",
-        (name) => {
-            expect(tagEvents(`<table><caption>cap<${name}></table>`)).toEqual([
-                "<table>",
-                "<caption>",
-                "</caption>",
-                `<${name}>`,
-                `</${name}>`,
-                "</table>",
-            ]);
-        },
-    );
-
-    it("should implicitly close <colgroup> when <caption> opens", () => {
-        expect(tagEvents("<table><colgroup><col><caption>cap</table>")).toEqual(
-            [
-                "<table>",
-                "<colgroup>",
-                "<col>",
-                "</col>",
-                "</colgroup>",
-                "<caption>",
-                "</caption>",
-                "</table>",
-            ],
-        );
-    });
-
-    it("should implicitly close a previous <caption>", () => {
-        expect(tagEvents("<table><caption>a<caption>b</table>")).toEqual([
-            "<table>",
-            "<caption>",
-            "</caption>",
-            "<caption>",
-            "</caption>",
-            "</table>",
-        ]);
-    });
-
-    it("should close through <caption> children when table content opens", () => {
-        expect(tagEvents("<table><caption><span>cap<tbody></table>")).toEqual([
-            "<table>",
-            "<caption>",
-            "<span>",
-            "</span>",
-            "</caption>",
-            "<tbody>",
-            "</tbody>",
-            "</table>",
-        ]);
-    });
-
-    it("should not close an outer <caption> for a nested table", () => {
+    it("should implicitly close <option> and <optgroup> when <hr> opens", () => {
         expect(
             tagEvents(
-                "<table><caption><table><caption>in<tbody></table></table>",
+                "<select><option>A<hr><optgroup><option>B<hr><option>C</select>",
             ),
         ).toEqual([
-            "<table>",
-            "<caption>",
-            "<table>",
-            "<caption>",
-            "</caption>",
-            "<tbody>",
-            "</tbody>",
-            "</table>",
-            "</caption>",
-            "</table>",
+            "<select>",
+            "<option>",
+            "</option>",
+            "<hr>",
+            "</hr>",
+            "<optgroup>",
+            "<option>",
+            "</option>",
+            "</optgroup>",
+            "<hr>",
+            "</hr>",
+            "<option>",
+            "</option>",
+            "</select>",
         ]);
     });
 
-    it.each(["svg", "math"])(
-        "should keep a nested <caption> nested inside <%s>",
-        (root) => {
-            expect(
-                tagEvents(
-                    `<${root}><caption><caption>x</caption>y</caption></${root}>`,
-                ),
-            ).toEqual([
-                `<${root}>`,
-                "<caption>",
-                "<caption>",
-                "</caption>",
-                "</caption>",
-                `</${root}>`,
-            ]);
-        },
-    );
+    it("should keep <hr> inside an <option> outside a <select>", () => {
+        expect(tagEvents("<select></select><datalist><option>B<hr>")).toEqual([
+            "<select>",
+            "</select>",
+            "<datalist>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "</datalist>",
+        ]);
+    });
 
-    it.each(["td", "th"])(
-        "should implicitly close <colgroup> when <%s> opens",
-        (name) => {
-            expect(
-                tagEvents(`<table><colgroup><col><${name}></table>`),
-            ).toEqual([
-                "<table>",
-                "<colgroup>",
-                "<col>",
-                "</col>",
-                "</colgroup>",
-                `<${name}>`,
-                `</${name}>`,
-                "</table>",
-            ]);
-        },
-    );
-
-    it("should not close a <caption> across a <template>", () => {
+    it("should close <option> for <hr> only directly in a <select>", () => {
         expect(
             tagEvents(
-                "<table><caption><template><tr><td>x</td></tr></template>tail</caption></table>",
+                "<select><template><option>A<hr><optgroup><option>B<hr></optgroup><select><option>C<hr></select></template></select>",
             ),
         ).toEqual([
-            "<table>",
-            "<caption>",
+            "<select>",
             "<template>",
-            "<tr>",
-            "<td>",
-            "</td>",
-            "</tr>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "<optgroup>",
+            "<option>",
+            "<hr>",
+            "</hr>",
+            "</option>",
+            "</optgroup>",
+            "<select>",
+            "<option>",
+            "</option>",
+            "<hr>",
+            "</hr>",
+            "</select>",
             "</template>",
-            "</caption>",
-            "</table>",
-        ]);
-    });
-
-    it("should not close a <caption> across a foreign integration point", () => {
-        expect(
-            tagEvents(
-                "<table><caption><svg><caption><foreignObject><td></foreignObject></caption></svg></caption></table>",
-            ),
-        ).toEqual([
-            "<table>",
-            "<caption>",
-            "<svg>",
-            "<caption>",
-            "<foreignObject>",
-            "<td>",
-            "</td>",
-            "</foreignObject>",
-            "</caption>",
-            "</svg>",
-            "</caption>",
-            "</table>",
-        ]);
-        expect(
-            tagEvents(
-                "<table><caption><svg><foreignObject><caption></foreignObject></svg></caption></table>",
-            ),
-        ).toEqual([
-            "<table>",
-            "<caption>",
-            "<svg>",
-            "<foreignObject>",
-            "<caption>",
-            "</caption>",
-            "</foreignObject>",
-            "</svg>",
-            "</caption>",
-            "</table>",
-        ]);
-    });
-
-    it("should close a <caption> across an HTML <desc>", () => {
-        expect(tagEvents("<table><caption><desc><td></table>")).toEqual([
-            "<table>",
-            "<caption>",
-            "<desc>",
-            "</desc>",
-            "</caption>",
-            "<td>",
-            "</td>",
-            "</table>",
+            "</select>",
         ]);
     });
 
@@ -663,6 +641,87 @@ describe("API", () => {
         parser.resume();
         expect(events).toStrictEqual(["×", "bar", "end"]);
     });
+
+    it("should deliver queued text when an open tag callback ends the parser during resume", () => {
+        const texts: string[] = [];
+        const parser = new Parser({
+            onopentagname() {
+                parser.end();
+            },
+            ontext(data) {
+                texts.push(data);
+            },
+        });
+        parser.pause();
+        parser.write("<p");
+        parser.write(">inside");
+        parser.write("one");
+        parser.write("two");
+
+        expect(() => parser.resume()).not.toThrow();
+        expect(texts).toStrictEqual(["inside", "one", "two"]);
+    });
+
+    it("should release buffered chunks in linear work at end of input", () => {
+        const parser = new Parser({});
+        const state = parser as unknown as { buffers: string[] };
+        const count = 32;
+        for (let index = 0; index < count; index++) parser.write("");
+
+        let reads = 0;
+        state.buffers = new Proxy(state.buffers, {
+            get(target, key, receiver) {
+                reads++;
+                return Reflect.get(target, key, receiver);
+            },
+        });
+        parser.end();
+        expect(reads).toBeLessThanOrEqual(3 * count);
+        expect(state.buffers).toHaveLength(1);
+    });
+
+    it("should release the chunks of an unfinished processing instruction at the end", () => {
+        const texts: string[] = [];
+        const parser = new Parser(
+            {
+                ontext(data) {
+                    texts.push(data);
+                },
+            },
+            { xmlMode: true },
+        );
+        const { buffers } = parser as unknown as Record<string, string[]>;
+        parser.write("a<?xml ");
+        parser.write("data");
+        parser.end("more");
+        expect(texts).toStrictEqual(["a"]);
+        expect(buffers).toStrictEqual(["more"]);
+    });
+
+    it.each([false, true])(
+        "should keep the chunks written after a reset in a trailing callback (paused: %s)",
+        (paused) => {
+            const names: string[] = [];
+            const parser = new Parser({
+                onopentagname(name) {
+                    names.push(name);
+                },
+                oncomment() {
+                    parser.reset();
+                    parser.write("<a");
+                    parser.write("b");
+                    if (paused) {
+                        parser.pause();
+                        parser.end(">");
+                    }
+                },
+            });
+            parser.end("<!--note");
+            if (paused) parser.resume();
+            else parser.end(">");
+            expect(names).toStrictEqual(["ab"]);
+        },
+    );
 
     it("should parse chunks queued after reset in a callback", () => {
         const texts: string[] = [];

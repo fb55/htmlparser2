@@ -45,7 +45,6 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["h6", headingTags],
     ["select", formTags],
     ["input", formTags],
-    ["output", formTags],
     ["button", formTags],
     ["datalist", formTags],
     ["textarea", formTags],
@@ -70,7 +69,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["form", pTag],
     ["header", pTag],
     ["hgroup", pTag],
-    ["hr", pTag],
+    ["hr", new Set(["p", "option", "optgroup"])],
     ["listing", pTag],
     ["main", pTag],
     ["menu", pTag],
@@ -224,15 +223,39 @@ export interface ParserOptions {
 
     /**
      * If set to `true`, self-closing tags will trigger the onclosetag event even if xmlMode is not set to `true`.
-     * NOTE: If xmlMode is set to `true` then self-closing tags will always be recognized.
+     * In xmlMode, self-closing tags are recognized unless this is explicitly set to `false`.
      * @default xmlMode
      */
     recognizeSelfClosing?: boolean;
 
     /**
+     * Copy every string of 13 or more characters cut from the input chunk (tag and attribute names, text, attribute
+     * values, comments, CDATA, declarations and processing instructions) out of it. V8 lets such a slice share the
+     * chunk's memory, so keeping one would keep the whole chunk alive. The copy targets V8; JavaScriptCore and
+     * SpiderMonkey also let slices share memory, and the copy may not detach them there.
+     * Set to `false` to skip the copy when strings are not kept beyond the document.
+     * @default true
+     */
+    detachStrings?: boolean;
+
+    /**
      * Allows the default tokenizer to be overwritten.
      */
     Tokenizer?: typeof Tokenizer;
+
+    /**
+     * Apply HTML's rules for implied and ignored tags. Set to `false` to turn these off:
+     *
+     * - A start tag closes the open elements it can't be nested in, such as `<p>` in an open `<p>`, `<li>` in an
+     *   open `<li>` or `<td>` in an open `<td>`.
+     * - A `<form>` inside an open `<form>` is ignored.
+     * - `</p>` without an open `<p>`, and `</br>`, produce an empty `<p>` and a `<br>`.
+     *
+     * With `false`, an end tag still closes the elements left open inside its element, and the end of the input
+     * still closes all open elements. Has no effect in `xmlMode`.
+     * @default true
+     */
+    openImpliesClose?: boolean;
 }
 
 /**
@@ -307,6 +330,8 @@ export class Parser implements Callbacks {
     private readonly recognizeSelfClosing: boolean;
     /** We are parsing HTML. Inverse of the `xmlMode` option. */
     private readonly htmlMode: boolean;
+    /** HTML mode with the `openImpliesClose` option on. */
+    private readonly impliesCloseEnabled: boolean;
     private readonly tokenizer: Tokenizer;
 
     private readonly buffers: string[] = [];
@@ -328,6 +353,8 @@ export class Parser implements Callbacks {
     ) {
         this.cbs = cbs ?? {};
         this.htmlMode = !this.options.xmlMode;
+        this.impliesCloseEnabled =
+            this.htmlMode && (options.openImpliesClose ?? true);
         this.lowerCaseTagNames = options.lowerCaseTags ?? this.htmlMode;
         this.lowerCaseAttributeNames =
             options.lowerCaseAttributeNames ?? this.htmlMode;
@@ -403,7 +430,7 @@ export class Parser implements Callbacks {
          * match "" on the stack.
          */
         if (
-            this.htmlMode &&
+            this.impliesCloseEnabled &&
             name === "form" &&
             (this.openCounts
                 ? this.openCounts.has("form")
@@ -414,7 +441,8 @@ export class Parser implements Callbacks {
         }
 
         const { resets } = this;
-        const impliesClose = this.htmlMode && openImpliesClose.get(name);
+        const impliesClose =
+            this.impliesCloseEnabled && openImpliesClose.get(name);
 
         if (impliesClose) {
             /*
@@ -467,7 +495,13 @@ export class Parser implements Callbacks {
                     (this.stack[this.stack.length - 1] === "caption" ||
                         this.stack[this.stack.length - 1] === "colgroup") &&
                     this.isInForeignContext()
-                )
+                ) &&
+                // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
+                (name !== "hr" ||
+                    this.stack[this.stack.length - 1] === "p" ||
+                    this.stack[this.stack.length - 2] === "select" ||
+                    (this.stack[this.stack.length - 2] === "optgroup" &&
+                        this.stack[this.stack.length - 3] === "select"))
             ) {
                 this.popElement(true);
                 // A callback may have reset the parser.
@@ -554,7 +588,7 @@ export class Parser implements Callbacks {
 
     private getInstructionName(value: string) {
         const index = value.search(reNameEnd);
-        let name = index < 0 ? value : value.substr(0, index);
+        let name = index < 0 ? value : this.detach(value.substr(0, index));
 
         if (this.lowerCaseTagNames) {
             name = name.toLowerCase();
@@ -582,7 +616,14 @@ export class Parser implements Callbacks {
             slice += this.buffers[0].slice(0, end - this.bufferOffset);
         }
 
-        return slice;
+        return this.detach(slice);
+    }
+
+    private detach(slice: string) {
+        // V8 copies slices shorter than 13 characters; slicing a prefixed copy detaches longer ones from their source.
+        return slice.length < 13 || this.options.detachStrings === false
+            ? slice
+            : ` ${slice}`.slice(1);
     }
 
     private shiftBuffer(): void {
@@ -695,12 +736,12 @@ export class Parser implements Callbacks {
                     this.popElement(true);
                 }
                 if (this.stack.length === pos + 1) this.popElement(false);
-            } else if (this.htmlMode && name === "p") {
+            } else if (this.impliesCloseEnabled && name === "p") {
                 // Implicit open before close
                 this.emitOpenTag("p");
                 this.closeCurrentTag(true);
             }
-        } else if (this.htmlMode && name === "br") {
+        } else if (this.impliesCloseEnabled && name === "br") {
             // We can't use `emitOpenTag` for implicit open, as `br` would be implicitly closed.
             this.cbs.onopentagname?.("br");
             this.cbs.onopentag?.("br", {}, true);
@@ -830,7 +871,10 @@ export class Parser implements Callbacks {
         const value = this.getSlice(start, endIndex);
 
         if (this.cbs.onprocessinginstruction) {
-            const name = this.getInstructionName(value);
+            // The closing `?` of `?>` belongs to the data, not to the name.
+            const name = this.getInstructionName(
+                value.endsWith("?") ? value.slice(0, -1) : value,
+            );
             this.cbs.onprocessinginstruction(`?${name}`, `?${value}`);
         }
 
@@ -881,6 +925,16 @@ export class Parser implements Callbacks {
 
     /** @internal */
     onend(): void {
+        // A trailing callback can reset or pause the parser before cleanup.
+        if (this.ended && this.tokenizer.running && this.writeIndex > 1) {
+            // Keep the current tokenizer chunk and any chunks queued for resume().
+            const released = this.buffers.splice(0, this.writeIndex - 1);
+            for (const chunk of released) {
+                this.bufferOffset += chunk.length;
+            }
+            this.writeIndex = 1;
+        }
+
         if (this.cbs.onclosetag) {
             // Set the end index for all remaining tags
             this.endIndex = this.startIndex;
