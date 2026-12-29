@@ -52,14 +52,11 @@
         "!src/**/__snapshots__/**"
     ],
     "scripts": {
-        "build": "tsc",
-        "format": "npm run format:es && npm run format:biome",
-        "format:biome": "biome check --write .",
-        "format:es": "npm run lint:es -- --fix",
-        "lint": "npm run lint:es && npm run lint:ts && npm run lint:biome",
-        "lint:biome": "biome check .",
-        "lint:es": "eslint .",
-        "lint:ts": "tsc --noEmit -p tsconfig.eslint.json",
+        "build": "tsc -p tsconfig.build.json",
+        "format": "npm run lint:ox -- --fix",
+        "lint": "npm run lint:ox && npm run lint:ts",
+        "lint:ox": "oxlint",
+        "lint:ts": "tsc",
         "prepublishOnly": "npm run build",
         "test": "npm run test:vi && npm run lint",
         "test:vi": "vitest run"
@@ -71,13 +68,10 @@
         "entities": "^9.0.0"
     },
     "devDependencies": {
-        "@biomejs/biome": "^2.6.12",
-        "@feedic/eslint-config": "^0.5.0",
         "@types/node": "^26.6.12",
-        "eslint": "^10.17.0",
-        "eslint-config-biome": "^2.6.12",
-        "typescript": "^7.1.2",
-        "typescript-eslint": "^8.77.0",
+        "oxlint": "^1.99.0",
+        "oxlint-tsgolint": "^7.1.2000",
+        "typescript": "~7.1.2",
         "vitest": "^5.1.2"
     },
     "engines": {

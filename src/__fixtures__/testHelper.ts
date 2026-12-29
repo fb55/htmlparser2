@@ -46,7 +46,7 @@ export function getEventCollector(
                 const last = events[events.length - 1];
 
                 // Combine text nodes
-                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+                // oxlint-disable-next-line typescript/no-unnecessary-condition -- The first event has none before it.
                 if (event === "ontext" && last && last.$event === "text") {
                     (last.data[0] as string) += data[0];
                     last.endIndex = parser.endIndex;
@@ -59,7 +59,7 @@ export function getEventCollector(
                     data.pop();
                 }
 
-                // eslint-disable-next-line unicorn/no-negated-comparison -- Negating <= also rejects NaN indices.
+                // Negating `<=` also rejects `NaN` indices.
                 if (!(parser.startIndex <= parser.endIndex)) {
                     throw new Error(
                         `Invalid start/end index ${parser.startIndex} > ${parser.endIndex}`,

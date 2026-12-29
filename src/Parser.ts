@@ -510,7 +510,7 @@ export class Parser implements Callbacks {
      * @param isImplied Whether this close is implied (not from an explicit end tag).
      */
     private popElement(isImplied: boolean): void {
-        // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
+        // oxlint-disable-next-line typescript/no-non-null-assertion -- The element is guaranteed to exist.
         const element = this.stack.pop()!;
         if (this.openCounts) {
             const count = this.openCounts.get(element) ?? 0;
