@@ -75,6 +75,29 @@ describe("API", () => {
         expect(Object.getPrototypeOf(attributes)).toBe(Object.prototype);
     });
 
+    it("should skip attributes of ignored nested forms", () => {
+        const onattribute = vi.fn<Handler["onattribute"]>();
+        const parser = new Parser({ onattribute });
+        parser.write('<form id="outer"><form hidden id="in&amp;');
+        parser.end('ner"><input name="q"></form>');
+
+        expect(onattribute.mock.calls).toEqual([
+            ["id", "outer", '"'],
+            ["name", "q", '"'],
+        ]);
+    });
+
+    it.each([{ openImpliesClose: false }, { xmlMode: true }])(
+        "should keep nested form attributes with %o",
+        (options) => {
+            const onattribute = vi.fn<Handler["onattribute"]>();
+            new Parser({ onattribute }, options).end(
+                '<form><form id="inner"></form></form>',
+            );
+            expect(onattribute).toHaveBeenCalledWith("id", "inner", '"');
+        },
+    );
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {

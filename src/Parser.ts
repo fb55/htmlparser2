@@ -762,6 +762,12 @@ export class Parser implements Callbacks {
     onattribend(quote: QuoteType, endIndex: number): void {
         this.endIndex = endIndex;
 
+        // An empty tag name marks a nested form ignored by emitOpenTag.
+        if (this.tagname === "") {
+            this.attribvalue = "";
+            return;
+        }
+
         this.cbs.onattribute?.(
             this.attribname,
             this.attribvalue,
