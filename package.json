@@ -45,11 +45,7 @@
     "types": "./dist/index.d.ts",
     "files": [
         "dist",
-        "src",
-        "!**/*.spec.ts",
-        "!src/**/__tests__/**",
-        "!src/**/__fixtures__/**",
-        "!src/**/__snapshots__/**"
+        "!**/*.map"
     ],
     "scripts": {
         "build": "tsc",
