@@ -1,14 +1,14 @@
-import * as fs from "node:fs/promises";
+import fs from "node:fs/promises";
 
 import { describe, expect, it, vi } from "vitest";
 
-import * as helper from "./__fixtures__/testHelper.js";
+import { getEventCollector } from "./__fixtures__/testHelper.js";
 import { type Handler, Parser, type ParserOptions } from "./Parser.js";
 import { WebWritableStream } from "./WebWritableStream.js";
 
-describe("WebWritableStream", () => {
+describe(WebWritableStream, () => {
     it("should preserve a BOM when strings precede the first bytes", async () => {
-        const ontext = vi.fn();
+        const ontext = vi.fn<Handler["ontext"]>();
         const writer = new WebWritableStream({ ontext }).getWriter();
         await writer.write("x");
         await writer.write(new Uint8Array([0xef, 0xbb, 0xbf, 0x61]));
@@ -19,7 +19,7 @@ describe("WebWritableStream", () => {
     });
 
     it("should flush incomplete bytes before a string chunk", async () => {
-        const ontext = vi.fn();
+        const ontext = vi.fn<Handler["ontext"]>();
         const writer = new WebWritableStream({ ontext }).getWriter();
         await writer.write(new Uint8Array([0xe2, 0x82]));
         await writer.write("text");
@@ -29,7 +29,7 @@ describe("WebWritableStream", () => {
     });
 
     it("should decode fragmented unicode characters", async () => {
-        const ontext = vi.fn();
+        const ontext = vi.fn<Handler["ontext"]>();
         const stream = new WebWritableStream({ ontext });
 
         const writer = stream.getWriter();
@@ -43,7 +43,7 @@ describe("WebWritableStream", () => {
     });
 
     it("should handle string chunks", async () => {
-        const ontext = vi.fn();
+        const ontext = vi.fn<Handler["ontext"]>();
         const stream = new WebWritableStream({ ontext });
 
         const writer = stream.getWriter();
@@ -54,7 +54,7 @@ describe("WebWritableStream", () => {
     });
 
     it("should handle empty stream", async () => {
-        const onend = vi.fn();
+        const onend = vi.fn<Handler["onend"]>();
         const stream = new WebWritableStream({ onend });
 
         const writer = stream.getWriter();
@@ -64,8 +64,8 @@ describe("WebWritableStream", () => {
     });
 
     it("should handle abort signal", async () => {
-        const ontext = vi.fn();
-        const onend = vi.fn();
+        const ontext = vi.fn<Handler["ontext"]>();
+        const onend = vi.fn<Handler["onend"]>();
         const stream = new WebWritableStream({ ontext, onend });
 
         const writer = stream.getWriter();
@@ -76,8 +76,8 @@ describe("WebWritableStream", () => {
     });
 
     it("should work with ReadableStream.pipeTo", async () => {
-        const onopentag = vi.fn();
-        const ontext = vi.fn();
+        const onopentag = vi.fn<Handler["onopentag"]>();
+        const ontext = vi.fn<Handler["ontext"]>();
         const stream = new WebWritableStream({ onopentag, ontext });
 
         const html = "<div>hello</div>";
@@ -108,7 +108,7 @@ function getPromiseEventCollector(): [
 ] {
     let handler: Partial<Handler> | undefined;
     const promise = new Promise<unknown>((resolve, reject) => {
-        handler = helper.getEventCollector((error, events) => {
+        handler = getEventCollector((error, events) => {
             if (error) {
                 reject(error);
             } else {
@@ -165,5 +165,5 @@ async function testStream(
         new WebWritableStream(singlePassHandler, options),
     );
 
-    expect(await singlePassPromise).toStrictEqual(events);
+    await expect(singlePassPromise).resolves.toStrictEqual(events);
 }

@@ -32,15 +32,8 @@ const toolingImports = [
     ].map((name) => `!${name}{,/**}`),
 ];
 
-/**
- * Rules turned off (each group says why they do not fit this code).
- *
- * @param rules - The names of the rules.
- * @returns The rules, each turned off.
- */
-function off(...rules: string[]): Record<string, "off"> {
-    return Object.fromEntries(rules.map((rule) => [rule, "off"]));
-}
+/** The Node.js modules that `src/WritableStream.ts` is made for. */
+const nodeStreamImports = ["node:stream", "node:string_decoder"];
 
 export default defineConfig({
     plugins: [
@@ -54,13 +47,15 @@ export default defineConfig({
         "promise",
         "vitest",
     ],
-    // Enable these categories broadly and opt in to restriction rules individually.
+    // Every rule of these plugins is on, except for the ones turned off below.
     categories: {
         correctness: "error",
         suspicious: "error",
         pedantic: "error",
         perf: "error",
         style: "error",
+        restriction: "error",
+        nursery: "error",
     },
     options: { typeAware: true, reportUnusedDisableDirectives: "error" },
     rules: {
@@ -76,8 +71,12 @@ export default defineConfig({
                 ],
             },
         ],
+        // The default of 20 is too low for `emitOpenTag` and the tokenizer's `parse`.
+        complexity: ["error", { max: 30 }],
         curly: ["error", "multi-line"],
         eqeqeq: ["error", "smart"],
+        // `c` is a code unit, `p` a parser and `_` an unused parameter.
+        "id-length": ["error", { exceptions: ["c", "p", "_"] }],
         "one-var": ["error", "never"],
         "func-style": ["error", "declaration", { allowTypeAnnotation: true }],
         // In a module, a function declared in a block is scoped to that block.
@@ -86,6 +85,7 @@ export default defineConfig({
             "functions",
             { blockScopedFunctions: "allow" },
         ],
+        "no-use-before-define": ["error", { functions: false }],
         "prefer-arrow-callback": ["error", { allowNamedFunctions: true }],
         "prefer-destructuring": ["error", { object: true, array: false }],
         "capitalized-comments": [
@@ -99,24 +99,31 @@ export default defineConfig({
             "error",
             { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
         ],
-        // `_write` and `_final` are Node.js stream methods.
-        "no-underscore-dangle": [
+        "import/consistent-type-specifier-style": [
             "error",
-            { allow: ["_write", "_final", "_parser", "_decoder"] },
+            "prefer-top-level-if-only-type-imports",
         ],
+        "jsdoc/require-hyphen-before-param-description": ["error", "never"],
         // Files are named after the class they export.
         "unicorn/filename-case": [
             "error",
             { cases: { camelCase: true, pascalCase: true } },
         ],
+        "unicorn/no-array-reduce": ["error", { allowSimpleOperations: true }],
         "unicorn/numeric-separators-style": [
             "error",
             { hexadecimal: { onlyIfContainsSeparator: true } },
+        ],
+        "typescript/explicit-function-return-type": [
+            "error",
+            { allowExpressions: true },
         ],
         "typescript/explicit-member-accessibility": [
             "error",
             { accessibility: "no-public" },
         ],
+        // Property signatures would reject handlers that narrow a parameter.
+        "typescript/method-signature-style": ["error", "method"],
         "typescript/no-confusing-void-expression": [
             "error",
             { ignoreArrowShorthand: true },
@@ -124,6 +131,11 @@ export default defineConfig({
         "typescript/no-unnecessary-condition": [
             "error",
             { allowConstantLoopConditions: "only-allowed-literals" },
+        ],
+        // An option or callback result that is missing counts as `false`.
+        "typescript/strict-boolean-expressions": [
+            "error",
+            { allowNullableBoolean: true },
         ],
         "typescript/switch-exhaustiveness-check": [
             "error",
@@ -135,140 +147,46 @@ export default defineConfig({
         ],
         "vitest/consistent-test-it": ["error", { fn: "it" }],
 
-        // Opt in to individual restriction rules.
-        "no-alert": "error",
-        "no-console": "error",
-        "no-div-regex": "error",
-        "no-empty": "error",
-        "no-empty-function": "error",
-        "no-implicit-globals": "error",
-        "no-proto": "error",
-        "no-regex-spaces": "error",
-        "no-restricted-globals": "error",
-        "no-restricted-properties": "error",
-        "no-sequences": "error",
-        "no-use-before-define": ["error", { functions: false }],
-        "no-var": "error",
-        "no-void": "error",
-        "unicode-bom": "error",
-        "import/extensions": "error",
-        "import/no-amd": "error",
-        "import/no-commonjs": "error",
-        "import/no-cycle": "error",
-        "import/no-dynamic-require": "error",
-        "import/no-webpack-loader-syntax": "error",
-        "import/unambiguous": "error",
-        "jsdoc/check-access": "error",
-        "jsdoc/empty-tags": "error",
-        "node/handle-callback-err": "error",
-        "node/no-new-require": "error",
-        "node/no-path-concat": "error",
-        "node/no-process-env": "error",
-        "oxc/bad-bitwise-operator": "error",
-        "oxc/no-barrel-file": "error",
-        "promise/catch-or-return": "error",
-        "promise/spec-only": "error",
-        "typescript/explicit-module-boundary-types": "error",
-        "typescript/no-dynamic-delete": "error",
-        "typescript/no-empty-object-type": "error",
-        "typescript/no-explicit-any": "error",
-        "typescript/no-import-type-side-effects": "error",
-        "typescript/no-invalid-void-type": "error",
-        "typescript/no-namespace": "error",
-        "typescript/no-non-null-assertion": "error",
-        "typescript/no-require-imports": "error",
-        "typescript/no-restricted-types": "error",
-        "typescript/no-var-requires": "error",
-        "typescript/prefer-literal-enum-member": "error",
-        "typescript/prefer-optional-chain": "error",
-        "typescript/use-unknown-in-catch-callback-variable": "error",
-        "unicorn/import-style": "error",
-        "unicorn/no-abusive-eslint-disable": "error",
-        "unicorn/no-anonymous-default-export": "error",
-        "unicorn/no-array-for-each": "error",
-        "unicorn/no-array-reduce": ["error", { allowSimpleOperations: true }],
-        "unicorn/no-document-cookie": "error",
-        "unicorn/no-length-as-slice-end": "error",
-        "unicorn/no-magic-array-flat-depth": "error",
-        "unicorn/no-process-exit": "error",
-        "unicorn/no-useless-iterator-to-array": "error",
-        "unicorn/prefer-modern-math-apis": "error",
-        "unicorn/prefer-module": "error",
-        "unicorn/prefer-node-protocol": "error",
-        "unicorn/prefer-number-properties": "error",
-
-        // Numbers, such as code units and offsets, are intentional literals.
-        ...off("no-magic-numbers", "id-length"),
-        // Handlers receive `null` where a value is missing.
-        ...off("unicorn/no-null"),
-        // Some regexes match UTF-16 code units.
-        ...off("require-unicode-regexp"),
-        // Modern syntax is fine.
-        ...off(
-            "no-ternary",
-            "no-nested-ternary",
-            "unicorn/no-nested-ternary",
-            "promise/avoid-new",
-            "import/no-nodejs-modules",
-        ),
-        // Sizes, and orders that do not follow the code's structure.
-        ...off(
-            "max-statements",
-            "max-lines",
-            "max-lines-per-function",
-            "sort-keys",
-            "no-inline-comments",
-            "init-declarations",
-        ),
-        // Title capitalization and test padding do not affect assertions.
-        ...off(
-            "vitest/prefer-lowercase-title",
-            "vitest/padding-around-test-blocks",
-            "vitest/padding-around-all",
-            "vitest/padding-around-expect-groups",
-        ),
-        // Oxfmt orders imports. Leave export order and module structure to each file.
-        ...off(
-            "sort-imports",
-            "import/consistent-type-specifier-style",
-            "import/no-named-export",
-            "import/prefer-default-export",
-            "import/group-exports",
-            "import/exports-last",
-        ),
-        // The formatter writes hex digits in lowercase.
-        ...off("unicorn/number-literal-case"),
-        // TypeScript declares types for parameters and returns.
-        ...off("jsdoc/require-param-type", "jsdoc/require-returns-type"),
-        // Keep existing parameter types.
-        ...off("typescript/prefer-readonly-parameter-types"),
-        // Keep Vitest's explicit imports and direct assertions.
-        ...off(
-            "vitest/prefer-expect-assertions",
-            "vitest/no-importing-vitest-globals",
-            "vitest/prefer-describe-function-title",
-        ),
-        // Existing suites use structural and truthiness assertions.
-        ...off(
-            "vitest/prefer-strict-equal",
-            "vitest/max-expects",
-            "vitest/prefer-to-be-truthy",
-        ),
-        // Not yet applied to this code: each needs its own change to it.
-        ...off(
-            "import/first",
-            "jsdoc/require-hyphen-before-param-description",
-            "jsdoc/require-returns",
-            "typescript/consistent-indexed-object-style",
-            "typescript/method-signature-style",
-            "typescript/no-deprecated",
-            "typescript/no-duplicate-type-constituents",
-            "typescript/parameter-properties",
-            "typescript/restrict-plus-operands",
-            "typescript/strict-boolean-expressions",
-            "unicorn/prefer-at",
-            "unicorn/prefer-string-slice",
-        ),
+        // Code units and offsets are written as numbers.
+        "no-magic-numbers": "off",
+        // `undefined` is what handlers receive for a missing value.
+        "no-undefined": "off",
+        // TypeScript reports names that are not defined.
+        "no-undef": "off",
+        // Counters are incremented with `++`.
+        "no-plusplus": "off",
+        // A conditional expression is the short form for a choice between two values.
+        "no-ternary": "off",
+        // A state or a test can take many small steps.
+        "max-statements": "off",
+        // The parser and the tokenizer are one class each, and their tests one file each.
+        "max-lines": "off",
+        // A `describe` callback holds all the tests of its subject.
+        "max-lines-per-function": "off",
+        // Oxfmt sorts imports, in its own order.
+        "sort-imports": "off",
+        // Keys are in the order that explains them, such as an opening before its closing.
+        "sort-keys": "off",
+        // The package's API consists of named exports.
+        "import/no-named-export": "off",
+        // `import/no-default-export` asks for the opposite.
+        "import/prefer-default-export": "off",
+        // Each declaration says itself whether it is exported.
+        "import/group-exports": "off",
+        // Exported declarations stand next to the code that uses them.
+        "import/exports-last": "off",
+        // TypeScript has the types of the parameters.
+        "jsdoc/require-param-type": "off",
+        // TypeScript has the return types.
+        "jsdoc/require-returns-type": "off",
+        // Every supported version of Node.js has object rest and spread.
+        "oxc/no-rest-spread-properties": "off",
+        // Every supported version of Node.js has optional chaining.
+        "oxc/no-optional-chaining": "off",
+        // Read-only parameter types would change the published declarations.
+        "typescript/prefer-readonly-parameter-types": "off",
+        // Oxfmt writes the digits of hexadecimal numbers in lowercase.
+        "unicorn/number-literal-case": "off",
     },
     overrides: [
         {
@@ -276,7 +194,6 @@ export default defineConfig({
             files: ["src/**/*.ts"],
             excludeFiles: ["**/*.spec.ts", "src/__fixtures__/**"],
             rules: {
-                "import/no-nodejs-modules": "error",
                 "no-restricted-imports": [
                     "error",
                     {
@@ -292,66 +209,190 @@ export default defineConfig({
             },
         },
         {
-            // The Node.js stream wraps the parser for `node:stream`.
             files: ["src/WritableStream.ts"],
             rules: {
-                "import/no-nodejs-modules": "off",
-                "no-restricted-imports": "off",
+                // This stream is for Node.js. It may import these two modules, and no others.
+                "import/no-nodejs-modules": [
+                    "error",
+                    { allow: nodeStreamImports },
+                ],
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        patterns: [
+                            {
+                                group: [
+                                    ...publishedImports,
+                                    ...nodeStreamImports.map(
+                                        (name) => `!${name}`,
+                                    ),
+                                ],
+                                message:
+                                    "The Node.js stream may only import runtime dependencies and the stream modules.",
+                            },
+                        ],
+                    },
+                ],
+                // `_write` and `_final` are methods of Node.js streams, `_parser` and `_decoder` existing private fields.
+                "no-underscore-dangle": [
+                    "error",
+                    { allow: ["_write", "_final", "_parser", "_decoder"] },
+                ],
+                // Node.js passes callbacks to `_write` and `_final`.
+                "promise/prefer-await-to-callbacks": "off",
+                // `_write` adds a chunk typed as a string or a buffer to a string.
+                "typescript/restrict-plus-operands": "off",
+                // `_write` tests whether that chunk is an empty string.
+                "typescript/strict-boolean-expressions": "off",
+            },
+        },
+        {
+            files: ["src/index.ts"],
+            rules: {
+                // Each import stands next to the exports that belong to it.
+                "import/first": "off",
+                // `createDocumentStream` reports the document to a callback.
                 "promise/prefer-await-to-callbacks": "off",
             },
         },
         {
-            // `createDocumentStream` reports the document to a callback.
-            files: ["src/index.ts"],
-            rules: { "promise/prefer-await-to-callbacks": "off" },
-        },
-        {
             files: ["src/Parser.ts"],
             rules: {
-                // `popElement` shortens the stack that the loop tests.
+                // The quote of an attribute and the name of a declaration each depend on more than two cases.
+                "no-nested-ternary": "off",
+                // The loop tests the stack, which `popElement` shortens.
                 "no-unmodified-loop-condition": "off",
+                // The `u` flag makes no difference to `reNameEnd`, which finds whitespace and slashes.
+                "require-unicode-regexp": "off",
+                // `fromCodePoint` is taken from `String` above the import.
+                "import/first": "off",
+                // `getInstructionName` still calls `substr`; replacing it changes the published code.
+                "typescript/no-deprecated": "off",
+                // `emitOpenTag` tests a set that can be `false` or missing, and `end` a chunk that can be empty or missing.
+                "typescript/strict-boolean-expressions": "off",
+                // Oxfmt removes the parentheses that this rule wants around a nested conditional.
+                "unicorn/no-nested-ternary": "off",
+                // Handlers receive `null` as the quote of an unquoted attribute.
+                "unicorn/no-null": "off",
+                // `at` may return `undefined`, which the lookups of these elements don't accept.
+                "unicorn/prefer-at": "off",
+                // The same `substr` call as for `typescript/no-deprecated`.
+                "unicorn/prefer-string-slice": "off",
             },
         },
         {
-            files: ["src/Parser.ts", "src/Tokenizer.ts"],
+            files: ["src/Tokenizer.ts"],
             rules: {
-                // States and quote types are numbered in order; their values do not matter.
-                "typescript/prefer-enum-initializers": "off",
+                // `typescript/switch-exhaustiveness-check` finds states without a case.
+                "default-case": "off",
+                // `| 0x20` lowercases an ASCII letter.
+                "no-bitwise": "off",
+                // The comments beside code units and states show the characters.
+                "no-inline-comments": "off",
+                // `startEntity` picks one of three decoding modes.
+                "no-nested-ternary": "off",
+                // The class is the default export of its module.
+                "import/no-default-export": "off",
                 // `CharCodes` names code units, which the tokenizer compares with the ones it reads.
                 "typescript/no-unsafe-enum-comparison": "off",
+                // Oxfmt removes the parentheses that this rule wants around a nested conditional.
+                "unicorn/no-nested-ternary": "off",
                 // The tokenizer reads UTF-16 code units, one at a time.
                 "unicorn/prefer-code-point": "off",
             },
         },
         {
+            files: ["src/Parser.ts", "src/Tokenizer.ts"],
+            rules: {
+                // The compiler replaces the members of a `const enum` with their numbers.
+                "oxc/no-const-enum": "off",
+                // States and contexts are numbered in order; their values do not matter.
+                "typescript/prefer-enum-initializers": "off",
+            },
+        },
+        {
+            files: ["*.config.ts"],
+            rules: {
+                // The tools load the default export.
+                "import/no-default-export": "off",
+                // The tools run on Node.js.
+                "import/no-nodejs-modules": "off",
+            },
+        },
+        {
             files: ["**/*.spec.ts", "src/__fixtures__/**"],
             rules: {
-                // Not yet applied to the tests: each needs its own change to them.
-                ...off(
-                    "func-style",
-                    "no-empty-function",
-                    "import/no-namespace",
-                    "node/callback-return",
-                    "promise/prefer-await-to-callbacks",
-                    "typescript/consistent-return",
-                    "typescript/no-confusing-void-expression",
-                    "typescript/no-unsafe-argument",
-                    "typescript/no-unsafe-member-access",
-                    "typescript/no-unsafe-return",
-                    "typescript/no-unsafe-type-assertion",
-                    "typescript/prefer-optional-chain",
-                    "typescript/strict-void-return",
-                    "unicorn/prefer-add-event-listener",
-                    "unicorn/prefer-spread",
-                    "vitest/expect-expect",
-                    "vitest/no-conditional-expect",
-                    "vitest/no-conditional-in-test",
-                    "vitest/prefer-called-once",
-                    "vitest/prefer-expect-resolves",
-                    "vitest/prefer-spy-on",
-                    "vitest/require-hook",
-                    "vitest/require-mock-type-parameters",
-                ),
+                // `vitest/prefer-describe-function-title` asks for the function itself.
+                "vitest/valid-title": [
+                    "error",
+                    { ignoreTypeOfDescribeName: true },
+                ],
+                // These helpers contain the assertions of the tests that call them.
+                "vitest/expect-expect": [
+                    "error",
+                    {
+                        assertFunctionNames: [
+                            "expect",
+                            "runTest",
+                            "testStream",
+                        ],
+                    },
+                ],
+                // One test follows a parser from its creation through pauses and a reset.
+                "vitest/max-expects": ["error", { max: 10 }],
+                // Both calls have to run before the tests are collected.
+                "vitest/require-hook": [
+                    "error",
+                    {
+                        allowedFunctionCalls: [
+                            "Object.defineProperty",
+                            "setFlagsFromString",
+                        ],
+                    },
+                ],
+
+                // Variables that a callback fills start without a value.
+                "init-declarations": "off",
+                // The tests run on Node.js.
+                "import/no-nodejs-modules": "off",
+                // The fixtures are in a folder below the modules that they import.
+                "import/no-relative-parent-imports": "off",
+                // The tests wait for streams.
+                "oxc/no-async-await": "off",
+                // The tests turn callbacks into promises.
+                "promise/avoid-new": "off",
+                // The parser under test reports to callbacks.
+                "promise/prefer-await-to-callbacks": "off",
+                // The tests reach private fields and stand in for handlers with proxies.
+                "typescript/no-unsafe-type-assertion": "off",
+                // Most tests are one call that returns a promise.
+                "typescript/promise-function-async": "off",
+                // Handlers receive `null` when there is no error.
+                "unicorn/no-null": "off",
+                // Handlers are objects with `on…` methods and have no `addEventListener`.
+                "unicorn/prefer-add-event-listener": "off",
+                // `runTest` compares the first result with a snapshot and the second with the first.
+                "vitest/no-conditional-expect": "off",
+                // Handlers in the tests act on some events only.
+                "vitest/no-conditional-in-test": "off",
+                // `vitest/prefer-importing-vitest-globals` asks for the opposite.
+                "vitest/no-importing-vitest-globals": "off",
+                // It includes the two rules below.
+                "vitest/padding-around-all": "off",
+                // An assertion stands right below the call that it checks.
+                "vitest/padding-around-expect-groups": "off",
+                // Tests of one line stand together without blank lines.
+                "vitest/padding-around-test-blocks": "off",
+                // `vitest/prefer-called-times` asks for the opposite.
+                "vitest/prefer-called-once": "off",
+                // Snapshots are stored under the titles, some of which start with a name.
+                "vitest/prefer-lowercase-title": "off",
+                // The tests return or await their promises, so no assertion is skipped.
+                "vitest/prefer-expect-assertions": "off",
+                // `vitest/prefer-strict-boolean-matchers` asks for the opposite.
+                "vitest/prefer-to-be-truthy": "off",
+                // The default timeout suits every test.
+                "vitest/require-test-timeout": "off",
             },
         },
     ],

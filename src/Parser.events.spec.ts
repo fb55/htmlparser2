@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import * as helper from "./__fixtures__/testHelper.js";
+import { getEventCollector } from "./__fixtures__/testHelper.js";
 import { Parser, type ParserOptions } from "./Parser.js";
+
+type EventCallback = Parameters<typeof getEventCollector>[0];
 
 /**
  * Write to the parser twice, once a bytes, once as a single blob. Then check
@@ -11,20 +13,21 @@ import { Parser, type ParserOptions } from "./Parser.js";
  * @param options Parser options.
  * @returns Promise that resolves if the test passes.
  */
-function runTest(input: string, options?: ParserOptions) {
+function runTest(input: string, options?: ParserOptions): Promise<void> {
     let firstResult: unknown[] | undefined;
 
     return new Promise<void>((resolve, reject) => {
-        const handler = helper.getEventCollector((error, actual) => {
+        const handler = getEventCollector((error, actual) => {
             if (error) {
-                return reject(error);
+                reject(error);
+                return;
             }
 
             if (firstResult) {
-                expect(actual).toEqual(firstResult);
+                expect(actual).toStrictEqual(firstResult);
                 resolve();
             } else {
-                firstResult = actual?.slice();
+                firstResult = actual && [...actual];
                 expect(actual).toMatchSnapshot();
             }
         });
@@ -46,7 +49,7 @@ describe("Events", () => {
         [0, Number.NaN],
         [2, 1],
     ])("should reject invalid event indices %s, %s", (startIndex, endIndex) => {
-        const handler = helper.getEventCollector(() => {});
+        const handler = getEventCollector(vi.fn<EventCallback>());
         const parser = new Parser(handler);
         parser.startIndex = startIndex;
         parser.endIndex = endIndex;
@@ -339,8 +342,8 @@ describe("Events", () => {
 
 describe("Helper", () => {
     it("should handle errors", () => {
-        const eventCallback = vi.fn();
-        const parser = new Parser(helper.getEventCollector(eventCallback));
+        const eventCallback = vi.fn<EventCallback>();
+        const parser = new Parser(getEventCollector(eventCallback));
 
         parser.end();
         parser.write("foo");

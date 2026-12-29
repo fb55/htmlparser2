@@ -12,6 +12,7 @@ interface Event {
  * completion.
  * @internal
  * @param callback Function to call with all events.
+ * @returns The handler.
  */
 export function getEventCollector(
     callback: (error: Error | null, events?: Event[]) => void,
@@ -23,13 +24,11 @@ export function getEventCollector(
         switch (event) {
             case "onerror": {
                 callback(data[0] as Error);
-
-                break;
+                return;
             }
             case "onend": {
                 callback(null, events);
-
-                break;
+                return;
             }
             case "onreset": {
                 events.length = 0;
@@ -43,12 +42,11 @@ export function getEventCollector(
                 break;
             }
             default: {
-                const last = events[events.length - 1];
+                const last = events.at(-1);
 
                 // Combine text nodes
-                // oxlint-disable-next-line typescript/no-unnecessary-condition -- The first event has none before it.
-                if (event === "ontext" && last && last.$event === "text") {
-                    (last.data[0] as string) += data[0];
+                if (event === "ontext" && last?.$event === "text") {
+                    (last.data[0] as string) += data[0] as string;
                     last.endIndex = parser.endIndex;
 
                     break;

@@ -166,6 +166,7 @@ const specialStartSequences = new Map<number, Uint8Array>([
  * Tokenizer implementation used by `Parser`.
  */
 export default class Tokenizer {
+    private readonly cbs: Callbacks;
     /** The current state the tokenizer is in. */
     private state = State.Text;
     /** The read buffer. */
@@ -210,8 +211,9 @@ export default class Tokenizer {
             recognizeSelfClosing?: boolean;
             recognizeCDATA?: boolean;
         },
-        private readonly cbs: Callbacks,
+        cbs: Callbacks,
     ) {
+        this.cbs = cbs;
         this.xmlMode = xmlMode;
         this.decodeEntities = decodeEntities;
         this.recognizeSelfClosing = recognizeSelfClosing;
@@ -462,8 +464,9 @@ export default class Tokenizer {
      * XML allows a lot more characters here (@see https://www.w3.org/TR/REC-xml/#NT-NameStartChar).
      * We allow anything that wouldn't end the tag.
      * @param c Current character code point.
+     * @returns Whether a tag name can start with the character.
      */
-    private isTagStartChar(c: number) {
+    private isTagStartChar(c: number): boolean {
         return this.xmlMode ? !isEndOfTagSection(c) : isASCIIAlpha(c);
     }
 
@@ -695,7 +698,7 @@ export default class Tokenizer {
             this.stateInAttributeValueNoQuotes(c); // Reconsume token
         }
     }
-    private handleInAttributeValue(c: number, quote: number) {
+    private handleInAttributeValue(c: number, quote: number): void {
         if (
             c === quote ||
             (!this.decodeEntities && this.fastForwardTo(quote))
@@ -853,7 +856,7 @@ export default class Tokenizer {
         this.sectionStart = this.index + 1;
     }
 
-    private startEntity() {
+    private startEntity(): void {
         this.baseState = this.state;
         this.state = State.InEntity;
         this.entityStart = this.index;
@@ -896,7 +899,7 @@ export default class Tokenizer {
     /**
      * Remove data that has already been consumed from the buffer.
      */
-    private cleanup() {
+    private cleanup(): void {
         // If we are inside of text or attributes, emit what we already have.
         if (this.running && this.sectionStart !== this.index) {
             if (
@@ -917,7 +920,7 @@ export default class Tokenizer {
         }
     }
 
-    private shouldContinue() {
+    private shouldContinue(): boolean {
         return this.index < this.buffer.length + this.offset && this.running;
     }
 
@@ -926,7 +929,7 @@ export default class Tokenizer {
      *
      * States that are more likely to be hit are higher up, as a performance improvement.
      */
-    private parse() {
+    private parse(): void {
         while (this.shouldContinue()) {
             const c = this.buffer.charCodeAt(this.index - this.offset);
             switch (this.state) {
@@ -1041,7 +1044,7 @@ export default class Tokenizer {
         this.cleanup();
     }
 
-    private finish() {
+    private finish(): void {
         this.finished = true;
         if (this.state === State.InEntity) {
             this.entityDecoder.end();
@@ -1123,7 +1126,7 @@ export default class Tokenizer {
     }
 
     /** Handle any trailing data. */
-    private handleTrailingData() {
+    private handleTrailingData(): void {
         const endIndex = this.buffer.length + this.offset;
 
         if (

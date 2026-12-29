@@ -44,10 +44,13 @@ function retainedBytes(
     return process.memoryUsage().heapUsed - before;
 }
 
-const attribute = (index: number, body: string) =>
-    `<a b="a value of 24 chars ${index}">${body}`;
-const instruction = (index: number, body: string) =>
-    `<?an-instruction-name-${index} ${body}?>`;
+function attribute(index: number, body: string): string {
+    return `<a b="a value of 24 chars ${index}">${body}`;
+}
+
+function instruction(index: number, body: string): string {
+    return `<?an-instruction-name-${index} ${body}?>`;
+}
 
 describe("detachStrings", () => {
     it("lets kept strings free their input chunk unless set to false", () => {

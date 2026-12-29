@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Parser, Tokenizer } from "./index.js";
 import type { Handler } from "./Parser.js";
 
-const arrayIndex = /^\d+$/;
+const arrayIndex = /^\d+$/u;
 
 // Count indexed reads, including the moves made by shift/unshift/splice.
 function countArrayReads(parser: Parser, key: string, run: () => void): number {
@@ -14,7 +14,7 @@ function countArrayReads(parser: Parser, key: string, run: () => void): number {
             if (typeof property === "string" && arrayIndex.test(property)) {
                 reads++;
             }
-            return Reflect.get(target, property, receiver);
+            return Reflect.get(target, property, receiver) as unknown;
         },
     });
     run();
@@ -77,7 +77,7 @@ describe("API", () => {
     });
 
     it("should work without callbacks", () => {
-        const cbs: Partial<Handler> = { onerror: vi.fn() };
+        const cbs: Partial<Handler> = { onerror: vi.fn<Handler["onerror"]>() };
         const p = new Parser(cbs, {
             xmlMode: true,
             lowerCaseAttributeNames: true,
@@ -104,13 +104,14 @@ describe("API", () => {
         p.reset();
 
         // Remove method
-        cbs.onopentag = vi.fn();
+        const onopentag = vi.fn<Handler["onopentag"]>();
+        cbs.onopentag = onopentag;
         p.write("<a foo");
         delete cbs.onopentag;
         p.write(">");
 
         // Pause/resume
-        const onText = vi.fn();
+        const onText = vi.fn<Handler["ontext"]>();
         cbs.ontext = onText;
         p.pause();
         p.write("foo");
@@ -130,7 +131,7 @@ describe("API", () => {
     });
 
     it("should back out of numeric entities (#125)", () => {
-        const onend = vi.fn();
+        const onend = vi.fn<Handler["onend"]>();
         let text = "";
         const p = new Parser({
             ontext(data) {
@@ -154,8 +155,9 @@ describe("API", () => {
     });
 
     it("should not have the start index be greater than the end index", () => {
-        const onopentag = vi.fn();
-        const onclosetag = vi.fn();
+        const onopentag =
+            vi.fn<(name: string, start: number, end: number) => void>();
+        const onclosetag = vi.fn<(name: string, end: number) => void>();
 
         const p = new Parser({
             onopentag(tag) {
@@ -184,7 +186,8 @@ describe("API", () => {
     });
 
     it("should preserve declaration names outside of HTML mode", () => {
-        const onprocessinginstruction = vi.fn();
+        const onprocessinginstruction =
+            vi.fn<Handler["onprocessinginstruction"]>();
 
         new Parser(
             {
@@ -222,7 +225,7 @@ describe("API", () => {
             for (const chunk of chunks) p.write(chunk);
             p.end();
 
-            expect(events).toEqual([
+            expect(events).toStrictEqual([
                 ["?xml", '?xml version="1.0"?', 0, 20],
                 ["a", 21, 21],
             ]);
@@ -230,13 +233,14 @@ describe("API", () => {
     );
 
     it("should not include the closing `?` in processing instruction names", () => {
-        const onprocessinginstruction = vi.fn();
+        const onprocessinginstruction =
+            vi.fn<Handler["onprocessinginstruction"]>();
 
         new Parser({ onprocessinginstruction }, { xmlMode: true }).end(
             "<?foo?><?bar baz?><?qux??>",
         );
 
-        expect(onprocessinginstruction.mock.calls).toEqual([
+        expect(onprocessinginstruction.mock.calls).toStrictEqual([
             ["?foo", "?foo?"],
             ["?bar", "?bar baz?"],
             // Only the `?` of `?>` is left out of the name.
@@ -245,7 +249,8 @@ describe("API", () => {
     });
 
     it("should preserve declaration casing when lowerCaseTags is disabled", () => {
-        const onprocessinginstruction = vi.fn();
+        const onprocessinginstruction =
+            vi.fn<Handler["onprocessinginstruction"]>();
 
         new Parser(
             {
@@ -295,9 +300,9 @@ describe("API", () => {
         const nodes: string[] = [];
         const handler: Partial<Handler> = {};
         const parser = new Parser(handler);
-        const add = () => {
+        function add(): void {
             nodes.push(html.slice(parser.startIndex, parser.endIndex + 1));
-        };
+        }
         handler.onopentag = add;
         handler.onclosetag = add;
         handler.ontext = add;
@@ -308,19 +313,25 @@ describe("API", () => {
         }
         parser.end();
 
-        expect(nodes).toEqual(["a", "b", "<i>", "&amp;", "</i>", "<!--c-->"]);
+        expect(nodes).toStrictEqual([
+            "a",
+            "b",
+            "<i>",
+            "&amp;",
+            "</i>",
+            "<!--c-->",
+        ]);
     });
 
     it("should parse <__proto__> (#387)", () => {
         const p = new Parser(null);
 
-        // Should not throw
-        p.write("<__proto__>");
+        expect(() => p.write("<__proto__>")).not.toThrow();
     });
 
     it("should keep an output element inside its button", () => {
         const html = "<button>Count: <output>7</output></button>";
-        expect(tagEvents(html)).toEqual([
+        expect(tagEvents(html)).toStrictEqual([
             "<button>",
             "<output>",
             "</output>",
@@ -330,7 +341,7 @@ describe("API", () => {
 
     it("should keep an output element inside its option", () => {
         const html = "<select><option>A<output>7</output><option>B</select>";
-        expect(tagEvents(html)).toEqual([
+        expect(tagEvents(html)).toStrictEqual([
             "<select>",
             "<option>",
             "<output>",
@@ -347,7 +358,7 @@ describe("API", () => {
         (name) => {
             expect(
                 tagEvents(`<table><colgroup><col><${name}></table>`),
-            ).toEqual([
+            ).toStrictEqual([
                 "<table>",
                 "<colgroup>",
                 "<col>",
@@ -365,7 +376,7 @@ describe("API", () => {
             tagEvents(
                 "<select><option>A<hr><optgroup><option>B<hr><option>C</select>",
             ),
-        ).toEqual([
+        ).toStrictEqual([
             "<select>",
             "<option>",
             "</option>",
@@ -384,7 +395,9 @@ describe("API", () => {
     });
 
     it("should keep <hr> inside an <option> outside a <select>", () => {
-        expect(tagEvents("<select></select><datalist><option>B<hr>")).toEqual([
+        expect(
+            tagEvents("<select></select><datalist><option>B<hr>"),
+        ).toStrictEqual([
             "<select>",
             "</select>",
             "<datalist>",
@@ -401,7 +414,7 @@ describe("API", () => {
             tagEvents(
                 "<select><template><option>A<hr><optgroup><option>B<hr></optgroup><select><option>C<hr></select></template></select>",
             ),
-        ).toEqual([
+        ).toStrictEqual([
             "<select>",
             "<template>",
             "<option>",
@@ -432,7 +445,7 @@ describe("API", () => {
                 tagEvents(
                     `<${root}><colgroup><colgroup></colgroup></colgroup>`,
                 ),
-            ).toEqual([
+            ).toStrictEqual([
                 `<${root}>`,
                 "<colgroup>",
                 "<colgroup>",
@@ -444,8 +457,8 @@ describe("API", () => {
     );
 
     it("should implicitly close table sections when another section opens", () => {
-        const onopentagname = vi.fn();
-        const onclosetag = vi.fn();
+        const onopentagname = vi.fn<Handler["onopentagname"]>();
+        const onclosetag = vi.fn<Handler["onclosetag"]>();
 
         // <tbody> must auto-close <tfoot>
         new Parser({ onopentagname, onclosetag }).end(
@@ -463,8 +476,8 @@ describe("API", () => {
     });
 
     it("should close an open <p> when a block element that implies closing starts", () => {
-        const onopentag = vi.fn();
-        const onclosetag = vi.fn();
+        const onopentag = vi.fn<Handler["onopentag"]>();
+        const onclosetag = vi.fn<Handler["onclosetag"]>();
 
         new Parser({ onopentag, onclosetag }).end(
             "<p>text<hgroup>inner</hgroup>",
@@ -481,7 +494,7 @@ describe("API", () => {
     });
 
     it("should close an open <p> when <listing> starts", () => {
-        expect(tagEvents("<p>text<listing>inner")).toEqual([
+        expect(tagEvents("<p>text<listing>inner")).toStrictEqual([
             "<p>",
             "</p>",
             "<listing>",
@@ -492,7 +505,7 @@ describe("API", () => {
     it("should close an open <p> together with the previous list item", () => {
         expect(
             tagEvents("<ul><li><p>a<li>b</ul><dl><dt><p>c<dd>d</dl>"),
-        ).toEqual([
+        ).toStrictEqual([
             "<ul>",
             "<li>",
             "<p>",
@@ -513,8 +526,8 @@ describe("API", () => {
     });
 
     it("should implicitly close <tbody> when <thead> opens", () => {
-        const onopentagname = vi.fn();
-        const onclosetag = vi.fn();
+        const onopentagname = vi.fn<Handler["onopentagname"]>();
+        const onclosetag = vi.fn<Handler["onclosetag"]>();
 
         new Parser({ onopentagname, onclosetag }).end(
             "<table><tbody><tr><td>B<thead><tr><th>H</table>",
@@ -531,8 +544,8 @@ describe("API", () => {
     });
 
     it("should implicitly close <td> when <th> opens", () => {
-        const onclosetag = vi.fn();
-        const onopentagname = vi.fn();
+        const onclosetag = vi.fn<Handler["onclosetag"]>();
+        const onopentagname = vi.fn<Handler["onopentagname"]>();
 
         new Parser({ onclosetag, onopentagname }).end(
             "<table><tr><td>A<th>B</tr></table>",
@@ -673,7 +686,7 @@ describe("API", () => {
         state.buffers = new Proxy(state.buffers, {
             get(target, key, receiver) {
                 reads++;
-                return Reflect.get(target, key, receiver);
+                return Reflect.get(target, key, receiver) as unknown;
             },
         });
         parser.end();
@@ -876,15 +889,8 @@ describe("API", () => {
     it("should support custom tokenizer", () => {
         class CustomTokenizer extends Tokenizer {}
 
-        const p = new Parser(
-            {
-                onparserinit(parser: Parser) {
-                    // @ts-expect-error Accessing private tokenizer here
-                    expect(parser.tokenizer).toBeInstanceOf(CustomTokenizer);
-                },
-            },
-            { Tokenizer: CustomTokenizer },
-        );
-        p.end();
+        const p = new Parser({}, { Tokenizer: CustomTokenizer });
+        // @ts-expect-error Accessing private tokenizer here
+        expect(p.tokenizer).toBeInstanceOf(CustomTokenizer);
     });
 });

@@ -11,7 +11,7 @@ import {
 
 // Add an `attributes` prop to the Element for now, to make it possible for Jest to render DOM nodes.
 Object.defineProperty(Element.prototype, "attributes", {
-    get() {
+    get(this: Element) {
         return Object.entries(this.attribs).map(([name, value]) => ({
             name,
             value,
@@ -52,7 +52,7 @@ describe("Index", () => {
 
     describe("API", () => {
         it("should export the appropriate APIs", () => {
-            expect(DomHandler).toEqual(DefaultHandler);
+            expect(DomHandler).toStrictEqual(DefaultHandler);
         });
     });
 });
