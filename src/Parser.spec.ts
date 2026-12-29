@@ -185,6 +185,50 @@ describe("API", () => {
         expect(onclosetag).toHaveBeenNthCalledWith(2, "hr", 9);
     });
 
+    it("should include the whole closing tag in the position", () => {
+        const cases = ["</b >", "</b\n>"].flatMap((closingTag) => [
+            { closingTag, xmlMode: false },
+            { closingTag, xmlMode: true },
+        ]);
+
+        for (const { closingTag, xmlMode } of cases) {
+            const html = `<b>x${closingTag}y<i>`;
+
+            for (let split = 0; split <= html.length; split++) {
+                const sources: string[] = [];
+                const handler: Partial<Handler> = {};
+                const p = new Parser(handler, { xmlMode });
+                function addSource(): void {
+                    sources.push(html.slice(p.startIndex, p.endIndex + 1));
+                }
+                handler.onopentag = addSource;
+                handler.ontext = addSource;
+                handler.onclosetag = (_name, isImplied) => {
+                    if (!isImplied) addSource();
+                };
+
+                p.write(html.slice(0, split));
+                p.write(html.slice(split));
+                p.end();
+
+                expect(sources.slice(-3)).toStrictEqual([
+                    closingTag,
+                    "y",
+                    "<i>",
+                ]);
+            }
+        }
+    });
+
+    it("should ignore a closing tag left unfinished at EOF", () => {
+        const onclosetag = vi.fn<Handler["onclosetag"]>();
+
+        new Parser({ onclosetag }).end("<b>x</b ");
+
+        // The element is closed by the end of the input instead.
+        expect(onclosetag.mock.calls).toStrictEqual([["b", true]]);
+    });
+
     it("should preserve declaration names outside of HTML mode", () => {
         const onprocessinginstruction =
             vi.fn<Handler["onprocessinginstruction"]>();

@@ -27,11 +27,7 @@
     ],
     "files": [
         "dist",
-        "src",
-        "!**/*.spec.ts",
-        "!src/**/__tests__/**",
-        "!src/**/__fixtures__/**",
-        "!src/**/__snapshots__/**"
+        "!**/*.map"
     ],
     "type": "module",
     "sideEffects": false,
