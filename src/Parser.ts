@@ -114,6 +114,8 @@ const voidElements = new Set([
     "wbr",
 ]);
 
+const captionBoundaries = new Set(["table", "template"]);
+
 const foreignContextElements = new Set(["math", "svg"]);
 
 /**
@@ -509,8 +511,10 @@ export class Parser implements Callbacks {
                 if (
                     (name === "caption" ||
                         (this.captionPositions.length > 0 &&
-                            ["table", "template"].includes(
-                                name.toLowerCase(),
+                            captionBoundaries.has(
+                                this.lowerCaseTagNames
+                                    ? name
+                                    : name.toLowerCase(),
                             ))) &&
                     !this.isInForeignContext()
                 ) {
