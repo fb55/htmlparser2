@@ -297,6 +297,7 @@ export interface Handler {
     onprocessinginstruction(name: string, data: string): void;
 }
 
+const reNonAscii = /\P{ASCII}/u;
 const reNameEnd = /\s|\//;
 
 /**
@@ -365,6 +366,13 @@ export class Parser implements Callbacks {
         this.cbs.onparserinit?.(this);
     }
 
+    private lowerCaseName(name: string): string {
+        // HTML folds only ASCII letters. Keep the native fast path for ASCII names.
+        return this.htmlMode && reNonAscii.test(name)
+            ? name.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+            : name.toLowerCase();
+    }
+
     /**
      * Read a tag name from the buffer.
      *
@@ -376,7 +384,7 @@ export class Parser implements Callbacks {
      */
     private readTagName(start: number, endIndex: number): string {
         const name = this.lowerCaseTagNames
-            ? this.getSlice(start, endIndex).toLowerCase()
+            ? this.lowerCaseName(this.getSlice(start, endIndex))
             : this.getSlice(start, endIndex);
 
         if (!(this.lowerCaseTagNames && this.htmlMode)) {
@@ -733,7 +741,7 @@ export class Parser implements Callbacks {
         const name = this.getSlice(start, endIndex);
 
         this.attribname = this.lowerCaseAttributeNames
-            ? name.toLowerCase()
+            ? this.lowerCaseName(name)
             : name;
     }
 

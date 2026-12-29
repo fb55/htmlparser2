@@ -56,6 +56,21 @@ function recordEvents(events: string[]): Partial<Handler> {
 }
 
 describe("API", () => {
+    it("should lowercase only ASCII letters in HTML names", () => {
+        const onopentag = vi.fn<Handler["onopentag"]>();
+        const onclosetag = vi.fn<Handler["onclosetag"]>();
+        new Parser({ onopentag, onclosetag }).end(
+            "<X-Å DATA-Å=one data-å=two></x-Å>",
+        );
+
+        expect(onopentag).toHaveBeenCalledWith(
+            "x-Å",
+            { "data-Å": "one", "data-å": "two" },
+            false,
+        );
+        expect(onclosetag).toHaveBeenCalledWith("x-Å", false);
+    });
+
     it("should preserve prototype-named attributes", () => {
         const onopentag = vi.fn<Handler["onopentag"]>();
         new Parser({ onopentag }).end(
