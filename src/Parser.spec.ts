@@ -71,6 +71,15 @@ describe("API", () => {
         expect(onclosetag).toHaveBeenCalledWith("x-Å", false);
     });
 
+    it("should fold long mixed HTML names across buffer boundaries", () => {
+        const onattribute = vi.fn<Handler["onattribute"]>();
+        const name = "A".repeat(4095) + "😀Å" + "Z-".repeat(4096);
+        new Parser({ onattribute }).end(`<a ${name}=1>`);
+        expect(onattribute.mock.calls[0][0]).toBe(
+            "a".repeat(4095) + "😀Å" + "z-".repeat(4096),
+        );
+    });
+
     it("should preserve prototype-named attributes", () => {
         const onopentag = vi.fn<Handler["onopentag"]>();
         new Parser({ onopentag }).end(
