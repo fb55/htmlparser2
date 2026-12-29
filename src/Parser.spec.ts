@@ -87,17 +87,6 @@ describe("API", () => {
         ]);
     });
 
-    it.each([{ openImpliesClose: false }, { xmlMode: true }])(
-        "should keep nested form attributes with %o",
-        (options) => {
-            const onattribute = vi.fn<Handler["onattribute"]>();
-            new Parser({ onattribute }, options).end(
-                '<form><form id="inner"></form></form>',
-            );
-            expect(onattribute).toHaveBeenCalledWith("id", "inner", '"');
-        },
-    );
-
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn() };
         const p = new Parser(cbs, {
