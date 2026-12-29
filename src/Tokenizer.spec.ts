@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Tokenizer } from "./index.js";
+import { Parser, Tokenizer } from "./index.js";
 import type { Callbacks } from "./Tokenizer.js";
 
 function tokenize(
@@ -191,6 +191,53 @@ describe("Tokenizer", () => {
 
         it("for multi-byte entities", () =>
             expect(tokenize("&NotGreaterFullEqual;")).toMatchSnapshot());
+
+        it("for text across writes and a trailing entity decoded at EOF", () =>
+            expect(
+                tokenize((tokenizer) => {
+                    tokenizer.write("one & two &amp; three");
+                    tokenizer.write(" four<b>five</b>six &lt");
+                    tokenizer.end();
+                }),
+            ).toEqual([
+                ["ontext", 0, 10],
+                ["ontextentity", 38, 15],
+                ["ontext", 15, 21],
+                ["ontext", 21, 26],
+                ["onopentagname", 27, 28],
+                ["onopentagend", 28],
+                ["ontext", 29, 33],
+                ["onclosetag", 35, 36],
+                ["ontext", 37, 41],
+                ["ontextentity", 60, 44],
+                ["onend"],
+            ]));
+
+        it("for an entity after a partial RCDATA end tag across writes", () => {
+            const input = "<title></titl&amp;<</title>";
+            for (let split = 0; split <= input.length; split++) {
+                let text = "";
+                const parser = new Parser({
+                    ontext(chunk) {
+                        text += chunk;
+                    },
+                });
+                parser.write(input.slice(0, split));
+                parser.write(input.slice(split));
+                parser.end();
+                expect(text).toBe("</titl&<");
+            }
+        });
+
+        it("for an entity after `<` in RCDATA", () =>
+            expect(tokenize("<title><&amp;</title>")).toEqual([
+                ["onopentagname", 1, 6],
+                ["onopentagend", 6],
+                ["ontext", 7, 8],
+                ["ontextentity", 38, 13],
+                ["onclosetag", 15, 20],
+                ["onend"],
+            ]));
     });
 
     it("should close comments on --!>", () => {
@@ -222,7 +269,7 @@ describe("Tokenizer", () => {
         expect(tokenize("</>")).toMatchSnapshot();
     });
 
-    it.each(["a</b ", "a<b /"])(
+    it.each(["a</b ", "a<b /", "a<b", "a<s", "a<scr", "a<script", "a<xmp"])(
         "should not emit text for an unfinished tag at EOF for %s",
         (input) => {
             for (let split = 0; split <= input.length; split++) {
@@ -237,8 +284,44 @@ describe("Tokenizer", () => {
         },
     );
 
+    it.each(["a<?xml data?", "a<!DOCTYPE foo", "a<!-", "a<![CDA"])(
+        "should not emit text for unfinished XML markup at EOF for %s",
+        (input) => {
+            for (let split = 0; split <= input.length; split++) {
+                expect(
+                    tokenize(
+                        (tokenizer) => {
+                            tokenizer.write(input.slice(0, split));
+                            tokenizer.write(input.slice(split));
+                            tokenizer.end();
+                        },
+                        { xmlMode: true },
+                    ),
+                ).toEqual([["ontext", 0, 1], ["onend"]]);
+            }
+        },
+    );
+
     it("should treat <!DOCTYPEhtml> as a declaration", () => {
         expect(tokenize("<!DOCTYPEhtml>")).toMatchSnapshot();
+    });
+
+    it("should report positions in a script body split across writes", () => {
+        expect(
+            tokenize((tokenizer) => {
+                tokenizer.write("<script>ab");
+                tokenizer.write("cd</script >e");
+                tokenizer.end();
+            }),
+        ).toEqual([
+            ["onopentagname", 1, 7],
+            ["onopentagend", 7],
+            ["ontext", 8, 10],
+            ["ontext", 10, 12],
+            ["onclosetag", 14, 20],
+            ["ontext", 22, 23],
+            ["onend"],
+        ]);
     });
 
     it("should not treat <!-->  as a complete comment in xmlMode", () => {

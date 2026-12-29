@@ -23,7 +23,7 @@ function runTest(input: string, options?: ParserOptions) {
                 expect(actual).toEqual(firstResult);
                 resolve();
             } else {
-                firstResult = actual;
+                firstResult = actual?.slice();
                 expect(actual).toMatchSnapshot();
             }
         });
@@ -324,6 +324,18 @@ describe("Events", () => {
             '<Page\n    title="Hello world"\n    actionBarVisible="false"/>',
             { xmlMode: true },
         ));
+
+    it("openImpliesClose=false: no implicit close via map", () =>
+        runTest("<p>first<p>second</p></p>", { openImpliesClose: false }));
+
+    it("openImpliesClose=false: no implicit p open before close", () =>
+        runTest("<div>text</p></div>", { openImpliesClose: false }));
+
+    it("openImpliesClose=false: no implicit br open before close", () =>
+        runTest("<div>text</br></div>", { openImpliesClose: false }));
+
+    it("openImpliesClose=false: keeps a form inside a form", () =>
+        runTest("<form><form>text</form></form>", { openImpliesClose: false }));
 });
 
 describe("Helper", () => {
