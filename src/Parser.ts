@@ -453,6 +453,13 @@ export class Parser implements Callbacks {
                     this.stack[this.stack.length - 1] === "colgroup" &&
                     this.isInForeignContext()
                 ) &&
+                // `rb` and `rtc` only take part directly in a `ruby` or its `rtc`.
+                (!rubyTags.has(this.stack[this.stack.length - 1]) ||
+                    (impliesClose === rtpTags &&
+                        this.stack[this.stack.length - 1] !== "rb") ||
+                    this.stack[this.stack.length - 2] === "ruby" ||
+                    (this.stack[this.stack.length - 2] === "rtc" &&
+                        this.stack[this.stack.length - 3] === "ruby")) &&
                 // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
                 (name !== "hr" ||
                     this.stack[this.stack.length - 1] === "p" ||

@@ -543,6 +543,47 @@ describe("API", () => {
         ]);
     });
 
+    it("should close an <rtc> and the <rt> in it when <rb> opens", () => {
+        expect(tagEvents("<ruby>a<rtc><rt>b<rb>c</ruby>")).toEqual([
+            "<ruby>",
+            "<rtc>",
+            "<rt>",
+            "</rt>",
+            "</rtc>",
+            "<rb>",
+            "</rb>",
+            "</ruby>",
+        ]);
+    });
+
+    it.each([
+        "<rb><rb>",
+        "<rb><rt>",
+        "<rt><rb>",
+        "<rtc><rtc>",
+        "<rtc><rt><rb>",
+        "<ruby><svg><rb><rb>",
+        "<ruby><object><rb><rt>",
+    ])("should keep %s nested", (html) => {
+        const openTags = html.match(/<\w+>/g);
+
+        // No end tag comes before the last start tag.
+        expect(tagEvents(html).slice(0, openTags?.length)).toEqual(openTags);
+    });
+
+    it("should still close an <rt> when <rp> opens in a child of <ruby>", () => {
+        expect(tagEvents("<ruby><span><rt>a<rp>b</span></ruby>")).toEqual([
+            "<ruby>",
+            "<span>",
+            "<rt>",
+            "</rt>",
+            "<rp>",
+            "</rp>",
+            "</span>",
+            "</ruby>",
+        ]);
+    });
+
     it("should implicitly close <tbody> when <thead> opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
