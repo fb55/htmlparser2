@@ -247,6 +247,27 @@ describe(Tokenizer, () => {
         ).toMatchSnapshot();
     });
 
+    it("should only close XML comments on -->", () => {
+        for (const [input, expected] of [
+            ["<!--a--!>b-->", [["oncomment", 4, 12, 2], ["onend"]]],
+            ["<!--a--!>", [["oncomment", 4, 9, 0], ["onend"]]],
+        ] as const) {
+            for (let split = 0; split <= input.length; split++) {
+                expect(
+                    tokenize(
+                        (tokenizer) => {
+                            tokenizer.write(input.slice(0, split));
+                            tokenizer.write(input.slice(split));
+                            tokenizer.end();
+                        },
+                        { xmlMode: true },
+                    ),
+                    `split ${split}`,
+                ).toStrictEqual(expected);
+            }
+        }
+    });
+
     it("should handle abruptly closed comments", () => {
         expect(tokenize("<!--->text")).toMatchSnapshot();
     });

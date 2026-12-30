@@ -149,6 +149,7 @@ const Sequences = {
     StyleEnd: encoder.encode("</style"),
     TitleEnd: encoder.encode("</title"),
     TextareaEnd: encoder.encode("</textarea"),
+    XmlCommentEnd: encoder.encode("-->"),
     XmpEnd: encoder.encode("</xmp"),
 };
 
@@ -414,7 +415,6 @@ export default class Tokenizer {
      */
     private stateInCommentLike(c: number): void {
         if (
-            !this.xmlMode &&
             this.currentSequence === Sequences.CommentEnd &&
             this.sequenceIndex <= 1 &&
             /*
@@ -445,7 +445,11 @@ export default class Tokenizer {
                 if (this.currentSequence === Sequences.CdataEnd) {
                     this.cbs.oncdata(this.sectionStart, this.index, 2);
                 } else {
-                    this.cbs.oncomment(this.sectionStart, this.index, 3);
+                    this.cbs.oncomment(
+                        this.sectionStart,
+                        this.index,
+                        this.currentSequence.length - 1,
+                    );
                 }
 
                 this.sequenceIndex = 0;
@@ -497,8 +501,14 @@ export default class Tokenizer {
 
                 this.isSpecial = false;
                 this.sectionStart = endOfText + 2; // Skip over the `</`
-                this.stateInClosingTagName(c);
-                return; // We are done; skip the rest of the function.
+                if (this.running) {
+                    this.stateInClosingTagName(c);
+                } else {
+                    // Reconsume the delimiter on resume if `ontext` paused.
+                    this.state = State.InClosingTagName;
+                    this.index--;
+                }
+                return;
             }
 
             this.sequenceIndex = 0;
@@ -838,7 +848,9 @@ export default class Tokenizer {
     private stateBeforeComment(c: number): void {
         if (c === CharCodes.Dash) {
             this.state = State.InCommentLike;
-            this.currentSequence = Sequences.CommentEnd;
+            this.currentSequence = this.xmlMode
+                ? Sequences.XmlCommentEnd
+                : Sequences.CommentEnd;
             this.sequenceIndex = 0;
             this.sectionStart = this.index + 1;
         } else if (this.xmlMode) {
