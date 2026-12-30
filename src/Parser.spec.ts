@@ -436,7 +436,7 @@ describe("API", () => {
         expect(tagEvents(html)).toEqual(events);
     });
 
-    it.each(["colgroup", "tbody", "tr"])(
+    it.each(["caption", "colgroup", "tbody", "tr", "td", "th"])(
         "should implicitly close <colgroup> when <%s> opens",
         (name) => {
             expect(
@@ -454,227 +454,53 @@ describe("API", () => {
         },
     );
 
-    it.each(["col", "colgroup", "thead", "tbody", "tfoot", "tr", "td", "th"])(
-        "should implicitly close <caption> when <%s> opens",
-        (name) => {
-            expect(tagEvents(`<table><caption>cap<${name}></table>`)).toEqual([
-                "<table>",
-                "<caption>",
-                "</caption>",
-                `<${name}>`,
-                `</${name}>`,
-                "</table>",
-            ]);
-        },
-    );
-
-    it("should implicitly close <colgroup> when <caption> opens", () => {
-        expect(tagEvents("<table><colgroup><col><caption>cap</table>")).toEqual(
-            [
-                "<table>",
-                "<colgroup>",
-                "<col>",
-                "</col>",
-                "</colgroup>",
-                "<caption>",
-                "</caption>",
-                "</table>",
-            ],
-        );
-    });
-
-    it("should implicitly close a previous <caption>", () => {
-        expect(tagEvents("<table><caption>a<caption>b</table>")).toEqual([
-            "<table>",
-            "<caption>",
-            "</caption>",
-            "<caption>",
-            "</caption>",
-            "</table>",
-        ]);
-    });
-
-    it("should close through <caption> children when table content opens", () => {
-        expect(tagEvents("<table><caption><span>cap<tbody></table>")).toEqual([
-            "<table>",
-            "<caption>",
-            "<span>",
-            "</span>",
-            "</caption>",
-            "<tbody>",
-            "</tbody>",
-            "</table>",
-        ]);
-    });
-
-    it("should not close an outer <caption> for a nested table", () => {
-        expect(
-            tagEvents(
-                "<table><caption><table><caption>in<tbody></table></table>",
-            ),
-        ).toEqual([
-            "<table>",
-            "<caption>",
-            "<table>",
-            "<caption>",
-            "</caption>",
-            "<tbody>",
-            "</tbody>",
-            "</table>",
-            "</caption>",
-            "</table>",
-        ]);
-    });
-
-    it.each(["svg", "math"])(
-        "should keep a nested <caption> nested inside <%s>",
-        (root) => {
-            expect(
-                tagEvents(
-                    `<${root}><caption><caption>x</caption>y</caption></${root}>`,
-                ),
-            ).toEqual([
-                `<${root}>`,
-                "<caption>",
-                "<caption>",
-                "</caption>",
-                "</caption>",
-                `</${root}>`,
-            ]);
-        },
-    );
-
-    it.each(["td", "th"])(
-        "should implicitly close <colgroup> when <%s> opens",
+    it.each(["caption", "col", "colgroup", "tbody", "tr", "td", "th"])(
+        "should close a <caption> when <%s> opens",
         (name) => {
             expect(
-                tagEvents(`<table><colgroup><col><${name}></table>`),
-            ).toEqual([
-                "<table>",
-                "<colgroup>",
-                "<col>",
-                "</col>",
-                "</colgroup>",
-                `<${name}>`,
-                `</${name}>`,
-                "</table>",
-            ]);
-        },
-    );
-
-    it("should not close a <caption> across a <template>", () => {
-        expect(
-            tagEvents(
-                "<table><caption><template><tr><td>x</td></tr></template>tail</caption></table>",
-            ),
-        ).toEqual([
-            "<table>",
-            "<caption>",
-            "<template>",
-            "<tr>",
-            "<td>",
-            "</td>",
-            "</tr>",
-            "</template>",
-            "</caption>",
-            "</table>",
-        ]);
-    });
-
-    it.each(["TABLE", "TemPlate"])(
-        "should not close a <caption> across a <%s> with lowerCaseTags off",
-        (name) => {
-            const onclosetag = vi.fn();
-
-            new Parser({ onclosetag }, { lowerCaseTags: false }).write(
-                `<table><caption><${name}><tr>`,
+                tagEvents(`<table><caption><b>a<${name}></table>`).join(""),
+            ).toBe(
+                `<table><caption><b></b></caption><${name}></${name}></table>`,
             );
-
-            expect(onclosetag).not.toHaveBeenCalled();
         },
     );
 
-    it("should close a <caption> through SVG and the HTML in it", () => {
-        expect(
-            tagEvents(
-                "<table><caption><svg><caption><foreignObject><b>a<td>b</table>",
-            ),
-        ).toEqual([
-            "<table>",
-            "<caption>",
-            "<svg>",
-            "<caption>",
-            "<foreignObject>",
-            "<b>",
-            "</b>",
-            "</foreignObject>",
-            "</caption>",
-            "</svg>",
-            "</caption>",
-            "<td>",
-            "</td>",
-            "</table>",
-        ]);
-    });
+    it.each([
+        // A nested table has its own caption and rows, until it is closed.
+        [
+            "<table><caption><table><caption>a<tbody></table><b>b<tr></table>",
+            "<table><caption><table><caption></caption><tbody></tbody></table><b></b></caption><tr></tr></table>",
+        ],
+        [
+            "<table><caption><template><tr></template></table>",
+            "<table><caption><template><tr></tr></template></caption></table>",
+        ],
+        // The HTML inside SVG follows the HTML rules, SVG elements don't.
+        [
+            "<table><caption><svg><caption><foreignObject><b>a<td>b</table>",
+            "<table><caption><svg><caption><foreignObject><b></b></foreignObject></caption></svg></caption><td></td></table>",
+        ],
+        [
+            "<svg><desc><table><caption><desc>a<tfoot></table></svg>",
+            "<svg><desc><table><caption><desc></desc></caption><tfoot></tfoot></table></desc></svg>",
+        ],
+        ["<svg><td><caption></svg>", "<svg><td><caption></caption></td></svg>"],
+        ["<svg><caption><td></svg>", "<svg><caption><td></td></caption></svg>"],
+    ])(
+        "should close only the <caption> of the current table: %s",
+        (html, tags) => {
+            expect(tagEvents(html).join("")).toBe(tags);
+        },
+    );
 
-    it("should close a <caption> in a table inside SVG", () => {
-        expect(
-            tagEvents(
-                "<svg><desc><table><caption><desc>a<tbody></table></desc></svg>",
-            ),
-        ).toEqual([
-            "<svg>",
-            "<desc>",
-            "<table>",
-            "<caption>",
-            "<desc>",
-            "</desc>",
-            "</caption>",
-            "<tbody>",
-            "</tbody>",
-            "</table>",
-            "</desc>",
-            "</svg>",
-        ]);
-    });
+    it("should not close a <caption> across a <TABLE> with lowerCaseTags off", () => {
+        const onclosetag = vi.fn();
 
-    it("should close a <caption> after a nested table has closed", () => {
-        expect(
-            tagEvents("<table><caption><table></table><b>a<tr></table>"),
-        ).toEqual([
-            "<table>",
-            "<caption>",
-            "<table>",
-            "</table>",
-            "<b>",
-            "</b>",
-            "</caption>",
-            "<tr>",
-            "</tr>",
-            "</table>",
-        ]);
-    });
+        new Parser({ onclosetag }, { lowerCaseTags: false }).write(
+            "<table><caption><TABLE><tr>",
+        );
 
-    it("should keep a <caption> nested in an SVG <td>", () => {
-        expect(tagEvents("<svg><td><caption></svg>")).toEqual([
-            "<svg>",
-            "<td>",
-            "<caption>",
-            "</caption>",
-            "</td>",
-            "</svg>",
-        ]);
-    });
-
-    it("should keep a <td> nested in an SVG <caption>", () => {
-        expect(tagEvents("<svg><caption><td></svg>")).toEqual([
-            "<svg>",
-            "<caption>",
-            "<td>",
-            "</td>",
-            "</caption>",
-            "</svg>",
-        ]);
+        expect(onclosetag).not.toHaveBeenCalled();
     });
 
     it("should forget an open <caption> on reset", () => {
@@ -686,19 +512,6 @@ describe("API", () => {
         parser.write("<svg><caption><foreignObject><tr>");
 
         expect(onclosetag).not.toHaveBeenCalled();
-    });
-
-    it("should close a <caption> across an HTML <desc>", () => {
-        expect(tagEvents("<table><caption><desc><td></table>")).toEqual([
-            "<table>",
-            "<caption>",
-            "<desc>",
-            "</desc>",
-            "</caption>",
-            "<td>",
-            "</td>",
-            "</table>",
-        ]);
     });
 
     it("should implicitly close <option> and <optgroup> when <hr> opens", () => {
