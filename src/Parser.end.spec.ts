@@ -65,7 +65,7 @@ describe("end() from a callback", () => {
         });
         parser.write("<p>x</p><i>y");
         expect(events).toContain("y");
-        expect(events.at(-1)).toBe("[end]");
+        expect(events.indexOf("[end]")).toBe(events.length - 1);
     });
 
     it("should parse the chunks left after a nested resume() before onend", () => {
