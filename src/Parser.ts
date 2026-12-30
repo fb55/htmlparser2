@@ -310,7 +310,7 @@ export class Parser implements Callbacks {
     private attribname = "";
     private attribvalue = "";
     private attribs: null | Record<string, string> = null;
-    /** The length of `stack` while its top is a start tag that has not ended yet, otherwise 0. */
+    /** The length of `stack` right after the last start tag was put on it, 0 once that tag has ended. */
     private unfinishedDepth = 0;
     private readonly stack: string[] = [];
     /**
@@ -463,6 +463,7 @@ export class Parser implements Callbacks {
                 this.popElement(true);
             }
         }
+        this.cbs.onopentagname?.(name);
         if (!this.isVoidElement(name)) {
             this.stack.push(name);
             this.unfinishedDepth = this.stack.length;
@@ -488,7 +489,6 @@ export class Parser implements Callbacks {
                 }
             }
         }
-        this.cbs.onopentagname?.(name);
         if (this.cbs.onopentag) this.attribs = {};
     }
 

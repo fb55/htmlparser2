@@ -45,17 +45,20 @@ describe("end() from a callback", () => {
         expect(events.join("")).toBe(expected);
     });
 
-    it("should end on resume() when a later callback throws", () => {
+    it.each([
+        ["x", "<p>xx</p>y[end]"],
+        ["<p", "<p<p>x</p>y[end]"],
+    ])("should end on resume() after %s threw", (thrower, expected) => {
         const { events, parser } = setUp((event) => {
             if (event === ">") parser.end();
-            // The text comes again after the error.
-            if (event === "x" && events.at(-2) !== "x") {
+            // The event comes again after the error.
+            if (event === thrower && events.at(-2) !== thrower) {
                 throw new Error("thrown");
             }
         });
         expect(() => parser.write("<p>x</p>y")).toThrow("thrown");
         parser.resume();
-        expect(events.join("")).toBe("<p>xx</p>y[end]");
+        expect(events.join("")).toBe(expected);
     });
 
     it.each<[string, (parser: Parser) => void, string]>([
