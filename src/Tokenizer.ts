@@ -168,19 +168,10 @@ const specialStartSequences = new Map<number, Uint8Array>([
     [Sequences.XmpEnd[2], Sequences.XmpEnd],
 ]);
 
-/** Whether `parse()` is running, i.e. the caller is inside one of the tokenizer's callbacks. */
-// oxlint-disable-next-line import/no-mutable-exports, init-declarations -- Only a static block of the class can read the private field.
-export let isParsing: (tokenizer: Tokenizer) => boolean;
-
 /**
  * Tokenizer implementation used by `Parser`.
  */
 export default class Tokenizer {
-    static {
-        // oxlint-disable-next-line jsdoc/require-param, jsdoc/require-returns -- The rules take the class's comment for this function's.
-        isParsing = (tokenizer: Tokenizer): boolean => tokenizer.parsing;
-    }
-
     private readonly cbs: Callbacks;
     /** The current state the tokenizer is in. */
     private state = State.Text;
@@ -207,10 +198,8 @@ export default class Tokenizer {
 
     private currentSequence: Uint8Array = Sequences.Empty;
     private sequenceIndex = 0;
-    /** Whether the end of the input has been handled, or `"pending"` after `end()` during `parse()`. */
-    private finished: boolean | "pending" = false;
-    /** `parse()` is running. */
-    private parsing = false;
+    /** Indicates whether the end of the input has been handled. */
+    private finished = false;
     /** Indicates whether the tokenizer has been paused. */
     running = true;
 
@@ -938,24 +927,12 @@ export default class Tokenizer {
         return this.index < this.buffer.length + this.offset && this.running;
     }
 
-    private parse(): void {
-        const { parsing } = this;
-        this.parsing = true;
-        try {
-            this.parseLoop();
-        } finally {
-            // A callback may throw, or parse in a nested call through `write()`.
-            this.parsing = parsing;
-        }
-        if (this.finished === "pending") this.finish();
-    }
-
     /**
      * Iterates through the buffer, calling the function corresponding to the current state.
      *
      * States that are more likely to be hit are higher up, as a performance improvement.
      */
-    private parseLoop(): void {
+    private parse(): void {
         while (this.shouldContinue()) {
             const c = this.buffer.charCodeAt(this.index - this.offset);
             switch (this.state) {
@@ -1071,11 +1048,6 @@ export default class Tokenizer {
     }
 
     private finish(): void {
-        if (this.parsing) {
-            this.finished ||= "pending";
-            return;
-        }
-        if (!this.running || this.finished === true) return;
         this.finished = true;
         if (this.state === State.InEntity) {
             this.entityDecoder.end();
@@ -1246,9 +1218,8 @@ export default class Tokenizer {
         this.parse();
     }
 
-    /** Ends the input. Called from a callback, it ends once the current input is parsed. */
     end(): void {
-        this.finish();
+        if (this.running && !this.finished) this.finish();
     }
 
     pause(): void {
@@ -1257,12 +1228,8 @@ export default class Tokenizer {
 
     resume(): void {
         this.running = true;
-        // In a callback, the running `parse()` goes on.
-        if (this.parsing) return;
-        if (this.finished !== true && this.shouldContinue()) {
+        if (!this.finished && this.index < this.buffer.length + this.offset) {
             this.parse();
-        } else if (this.finished === "pending") {
-            this.finish();
         }
     }
 }

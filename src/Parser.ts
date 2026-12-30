@@ -1,10 +1,6 @@
 const { fromCodePoint } = String;
 
-import Tokenizer, {
-    type Callbacks,
-    isParsing,
-    QuoteType,
-} from "./Tokenizer.js";
+import Tokenizer, { type Callbacks, QuoteType } from "./Tokenizer.js";
 
 const formTags = new Set([
     "input",
@@ -338,6 +334,8 @@ export class Parser implements Callbacks {
     private writeIndex = 0;
     /** Indicates whether the parser has finished running / `.end` has been called. */
     private ended = false;
+    /** Whether the tokenizer is parsing, i.e. a call now comes from a callback. */
+    private parsing = false;
     /** The start index of the last event. */
     startIndex = 0;
     /** The end index of the last event. */
@@ -696,7 +694,7 @@ export class Parser implements Callbacks {
                     ? -1
                     : this.stack.lastIndexOf(name);
             if (pos !== -1) {
-                // A callback's `resume()` may have closed these elements already.
+                // A callback may have called `reset()`.
                 while (this.stack.length > pos + 1) {
                     this.popElement(true);
                 }
@@ -909,7 +907,7 @@ export class Parser implements Callbacks {
             // Set the end index for all remaining tags
             this.endIndex = this.startIndex;
             for (let index = this.stack.length - 1; index >= 0; index--) {
-                // A callback's `resume()` may have closed these elements already.
+                // A callback may have called `reset()`.
                 if (index >= this.stack.length) break;
                 this.cbs.onclosetag(this.stack[index], true);
             }
@@ -958,6 +956,8 @@ export class Parser implements Callbacks {
 
     /**
      * Parses a chunk of data and calls the corresponding callbacks.
+     *
+     * Called from a callback, the chunk is parsed once that callback has returned and the current chunk is done.
      * @param chunk Chunk to parse.
      */
     write(chunk: string): void {
@@ -967,11 +967,13 @@ export class Parser implements Callbacks {
         }
 
         this.buffers.push(chunk);
-        this.writeQueued();
+        this.parseQueued();
     }
 
     /**
      * Parses the end of the buffer and clears the stack, calls onend.
+     *
+     * Called from a callback, `onend` follows once that callback has returned and all input is parsed.
      * @param chunk Optional final chunk to parse.
      */
     end(chunk?: string): void {
@@ -982,7 +984,7 @@ export class Parser implements Callbacks {
 
         if (chunk) this.write(chunk);
         this.ended = true;
-        this.writeQueued();
+        if (!this.parsing) this.tokenizer.end();
     }
 
     /**
@@ -994,22 +996,33 @@ export class Parser implements Callbacks {
 
     /**
      * Resumes parsing after `pause` was called.
+     *
+     * Called from a callback, parsing goes on once that callback has returned.
      */
     resume(): void {
-        this.tokenizer.resume();
-        this.writeQueued();
+        this.tokenizer.running = true;
+        this.parseQueued(true);
     }
 
-    /** Passes the queued chunks to the tokenizer, then the end of the input. */
-    private writeQueued(): void {
+    /**
+     * Parses the queued chunks, then ends the input if `end()` was called.
+     * @param resume Whether to finish the current chunk first.
+     */
+    private parseQueued(resume = false): void {
         // In a callback, leave this to the call that is parsing.
-        if (isParsing(this.tokenizer)) return;
+        if (this.parsing) return;
 
-        while (
-            this.tokenizer.running &&
-            this.writeIndex < this.buffers.length
-        ) {
-            this.tokenizer.write(this.buffers[this.writeIndex++]);
+        this.parsing = true;
+        try {
+            if (resume) this.tokenizer.resume();
+            while (
+                this.tokenizer.running &&
+                this.writeIndex < this.buffers.length
+            ) {
+                this.tokenizer.write(this.buffers[this.writeIndex++]);
+            }
+        } finally {
+            this.parsing = false;
         }
 
         if (this.ended) this.tokenizer.end();
