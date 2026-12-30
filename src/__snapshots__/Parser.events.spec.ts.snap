@@ -2372,7 +2372,7 @@ exports[`Events > Not quite closed 1`] = `
       "foo",
       false,
     ],
-    "endIndex": 15,
+    "endIndex": 19,
     "startIndex": 10,
   },
 ]
@@ -3119,7 +3119,7 @@ exports[`Events > Special end tags ending with /> in script 1`] = `
       "script",
       false,
     ],
-    "endIndex": 20,
+    "endIndex": 21,
     "startIndex": 12,
   },
   {
@@ -3128,7 +3128,7 @@ exports[`Events > Special end tags ending with /> in script 1`] = `
       "img",
     ],
     "endIndex": 26,
-    "startIndex": 21,
+    "startIndex": 22,
   },
   {
     "$event": "opentag",
@@ -3138,7 +3138,7 @@ exports[`Events > Special end tags ending with /> in script 1`] = `
       false,
     ],
     "endIndex": 26,
-    "startIndex": 21,
+    "startIndex": 22,
   },
   {
     "$event": "closetag",
@@ -3147,7 +3147,7 @@ exports[`Events > Special end tags ending with /> in script 1`] = `
       true,
     ],
     "endIndex": 26,
-    "startIndex": 21,
+    "startIndex": 22,
   },
 ]
 `;
@@ -3186,7 +3186,7 @@ exports[`Events > Special end tags ending with /> in style 1`] = `
       "style",
       false,
     ],
-    "endIndex": 18,
+    "endIndex": 19,
     "startIndex": 11,
   },
   {
@@ -3195,7 +3195,7 @@ exports[`Events > Special end tags ending with /> in style 1`] = `
       "img",
     ],
     "endIndex": 24,
-    "startIndex": 19,
+    "startIndex": 20,
   },
   {
     "$event": "opentag",
@@ -3205,7 +3205,7 @@ exports[`Events > Special end tags ending with /> in style 1`] = `
       false,
     ],
     "endIndex": 24,
-    "startIndex": 19,
+    "startIndex": 20,
   },
   {
     "$event": "closetag",
@@ -3214,7 +3214,7 @@ exports[`Events > Special end tags ending with /> in style 1`] = `
       true,
     ],
     "endIndex": 24,
-    "startIndex": 19,
+    "startIndex": 20,
   },
 ]
 `;
@@ -3253,7 +3253,7 @@ exports[`Events > Special end tags ending with /> in textarea 1`] = `
       "textarea",
       false,
     ],
-    "endIndex": 24,
+    "endIndex": 25,
     "startIndex": 14,
   },
   {
@@ -3262,7 +3262,7 @@ exports[`Events > Special end tags ending with /> in textarea 1`] = `
       "img",
     ],
     "endIndex": 30,
-    "startIndex": 25,
+    "startIndex": 26,
   },
   {
     "$event": "opentag",
@@ -3272,7 +3272,7 @@ exports[`Events > Special end tags ending with /> in textarea 1`] = `
       false,
     ],
     "endIndex": 30,
-    "startIndex": 25,
+    "startIndex": 26,
   },
   {
     "$event": "closetag",
@@ -3281,7 +3281,7 @@ exports[`Events > Special end tags ending with /> in textarea 1`] = `
       true,
     ],
     "endIndex": 30,
-    "startIndex": 25,
+    "startIndex": 26,
   },
 ]
 `;
@@ -3320,7 +3320,7 @@ exports[`Events > Special end tags ending with /> in title 1`] = `
       "title",
       false,
     ],
-    "endIndex": 18,
+    "endIndex": 19,
     "startIndex": 11,
   },
   {
@@ -3329,7 +3329,7 @@ exports[`Events > Special end tags ending with /> in title 1`] = `
       "img",
     ],
     "endIndex": 24,
-    "startIndex": 19,
+    "startIndex": 20,
   },
   {
     "$event": "opentag",
@@ -3339,7 +3339,7 @@ exports[`Events > Special end tags ending with /> in title 1`] = `
       false,
     ],
     "endIndex": 24,
-    "startIndex": 19,
+    "startIndex": 20,
   },
   {
     "$event": "closetag",
@@ -3348,7 +3348,7 @@ exports[`Events > Special end tags ending with /> in title 1`] = `
       true,
     ],
     "endIndex": 24,
-    "startIndex": 19,
+    "startIndex": 20,
   },
 ]
 `;
