@@ -5,8 +5,7 @@
         "module": "nodenext",
         "moduleResolution": "nodenext",
         "declaration": true,
-        "outDir": "dist",
-        "rootDir": "src",
+        "noEmit": true,
         "types": ["node"],
 
         /* Strict Type-Checking Options */
@@ -16,7 +15,6 @@
         "exactOptionalPropertyTypes": true,
         "forceConsistentCasingInFileNames": true,
         "isolatedModules": true,
-        "isolatedDeclarations": true,
         "noFallthroughCasesInSwitch": true,
         "noImplicitOverride": true,
         "noImplicitReturns": true,
@@ -27,11 +25,5 @@
         /* Module Resolution Options */
         "resolveJsonModule": true
     },
-    "include": ["src"],
-    "exclude": [
-        "**/*.spec.ts",
-        "**/__fixtures__/*",
-        "**/__tests__/*",
-        "**/__snapshots__/*"
-    ]
+    "include": ["src", "*.config.ts"]
 }
