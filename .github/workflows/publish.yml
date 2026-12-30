@@ -36,9 +36,7 @@ jobs:
                             "./WritableStream": "./src/WritableStream.ts",
                         },
                         imports: {
-                            "domelementtype": `jsr:@cheerio/domelementtype@${p.dependencies.domelementtype}`,
                             "domhandler": `jsr:@cheerio/domhandler@${p.dependencies.domhandler}`,
-                            "domutils": `jsr:@cheerio/domutils@${p.dependencies.domutils}`,
                             "entities": `jsr:@cheerio/entities@${p.dependencies.entities}`,
                         },
                     };
