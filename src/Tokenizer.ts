@@ -441,7 +441,18 @@ export default class Tokenizer {
             c !== CharCodes.Gt
         ) {
             this.sequenceIndex = Number(c === CharCodes.Dash);
-        } else if (c === this.currentSequence[this.sequenceIndex]) {
+        } else if (
+            c === this.currentSequence[this.sequenceIndex] &&
+            /*
+             * XML comments end only with `-->`; the shared sequence also
+             * accepts HTML's `--!>` ending.
+             */
+            !(
+                this.xmlMode &&
+                this.currentSequence === Sequences.CommentEnd &&
+                this.sequenceIndex >= 2
+            )
+        ) {
             if (++this.sequenceIndex === this.currentSequence.length) {
                 if (this.currentSequence === Sequences.CdataEnd) {
                     this.cbs.oncdata(this.sectionStart, this.index, 2);
