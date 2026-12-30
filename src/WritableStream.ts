@@ -4,6 +4,7 @@
  */
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
+
 import { type Handler, Parser, type ParserOptions } from "./Parser.js";
 
 /**
