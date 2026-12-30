@@ -55,38 +55,45 @@ describe("end() from a callback", () => {
         expect(events.join("")).toBe("<p>xx</p>y[end]");
     });
 
-    it("should call onend last when called during a nested resume()", () => {
-        const { events, parser } = setUp((event) => {
-            if (events.length === 1) {
-                parser.pause();
+    it.each<[string, (parser: Parser) => void, string]>([
+        [
+            "end() and resume()",
+            (parser) => {
+                parser.end();
                 parser.resume();
-            }
-            if (event === "<i") parser.end();
+            },
+            "<p>x</p>y[end]",
+        ],
+        [
+            "pause(), write() and resume()",
+            (parser) => {
+                parser.pause();
+                parser.write("z");
+                parser.resume();
+            },
+            "<p>x</p>yz",
+        ],
+        ["end(chunk)", (parser) => parser.end("z"), "<p>x</p>yz[end]"],
+    ])("should report each event once after %s", (_, react, expected) => {
+        const { events, parser } = setUp((event) => {
+            if (event === ">") react(parser);
         });
-        parser.write("<p>x</p><i>y");
-        expect(events).toContain("y");
-        expect(events.indexOf("[end]")).toBe(events.length - 1);
+        parser.write("<p>x</p>y");
+        expect(events.join("")).toBe(expected);
     });
 
-    it("should parse the chunks left after a nested resume() before onend", () => {
-        let calls = 0;
-        const { events, parser } = setUp(() => {
-            calls++;
-            if (calls === 1) {
-                parser.pause();
-                parser.resume();
-            } else if (calls === 2) {
-                parser.end();
-                parser.pause();
-                events.length = 0;
-            }
+    it("should keep the queued chunks for resume() after end() and pause()", () => {
+        const { events, parser } = setUp((event) => {
+            if (event !== "a") return;
+            parser.end();
+            parser.pause();
         });
         parser.pause();
-        for (const chunk of ["a", "b", "c"]) parser.write(chunk);
+        for (const chunk of ["a", "b"]) parser.write(chunk);
         parser.resume();
-        expect(events).toStrictEqual([]);
+        expect(events).toStrictEqual(["a"]);
         parser.resume();
-        expect(events).toStrictEqual(["c", "[end]"]);
+        expect(events).toStrictEqual(["a", "b", "[end]"]);
     });
 
     it("should call the tokenizer's end() once, without arguments", () => {

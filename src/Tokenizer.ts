@@ -944,7 +944,7 @@ export default class Tokenizer {
         try {
             this.parseLoop();
         } finally {
-            // A callback may throw, or parse in a nested call through `resume()`.
+            // A callback may throw, or parse in a nested call through `write()`.
             this.parsing = parsing;
         }
         if (this.finished === "pending") this.finish();
@@ -1257,6 +1257,8 @@ export default class Tokenizer {
 
     resume(): void {
         this.running = true;
+        // In a callback, the running `parse()` goes on.
+        if (this.parsing) return;
         if (this.finished !== true && this.shouldContinue()) {
             this.parse();
         } else if (this.finished === "pending") {
