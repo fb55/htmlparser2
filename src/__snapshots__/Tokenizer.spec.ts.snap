@@ -999,31 +999,3 @@ exports[`Tokenizer > should treat html inside special tags as text > for div ins
   ],
 ]
 `;
-
-exports[`Tokenizer > should trim unfinished HTML comment closes at EOF for <!-- 1`] = `
-[
-  [
-    "oncomment",
-    4,
-    4,
-    0,
-  ],
-  [
-    "onend",
-  ],
-]
-`;
-
-exports[`Tokenizer > should trim unfinished HTML comment closes at EOF for <!--a--! 1`] = `
-[
-  [
-    "oncomment",
-    4,
-    8,
-    3,
-  ],
-  [
-    "onend",
-  ],
-]
-`;

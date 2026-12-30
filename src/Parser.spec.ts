@@ -60,18 +60,21 @@ describe("API", () => {
     it("should preserve prototype-named attributes", () => {
         const onopentag = vi.fn<Handler["onopentag"]>();
         new Parser({ onopentag }).end(
-            '<div __proto__="first" __proto__="second" constructor="third"></div>',
+            '<div __proto__="first" __proto__="second" constructor="third" class="a" class="b"></div>',
         );
 
+        // Of repeated attributes, the first one counts.
         const expected = {
             ["__proto__"]: "first",
             constructor: "third",
+            class: "a",
         };
         expect(onopentag).toHaveBeenCalledWith("div", expected, false);
         const attributes = onopentag.mock.calls[0][1];
         expect(Object.keys(attributes)).toStrictEqual([
             "__proto__",
             "constructor",
+            "class",
         ]);
         expect(Object.getPrototypeOf(attributes)).toBe(Object.prototype);
     });

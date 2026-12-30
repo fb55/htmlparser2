@@ -221,10 +221,19 @@ describe(Tokenizer, () => {
         expect(tokenize(input)).toMatchSnapshot();
     });
 
-    it.each(["<!--", "<!--a--!"])(
+    it.each([
+        ["<!--", 0],
+        ["<!--a-", 1],
+        ["<!--a--", 2],
+        ["<!--a--!", 3],
+        ["<!--!>", 0],
+    ])(
         "should trim unfinished HTML comment closes at EOF for %s",
-        (input) => {
-            expect(tokenize(input)).toMatchSnapshot();
+        (input, offset) => {
+            expect(tokenize(input)).toStrictEqual([
+                ["oncomment", 4, input.length, offset],
+                ["onend"],
+            ]);
         },
     );
 
