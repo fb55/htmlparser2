@@ -13,6 +13,8 @@ import { type Handler, Parser, type ParserOptions } from "./Parser.js";
 export class WritableStream extends Writable {
     private readonly _parser: Parser;
     private readonly _decoder = new StringDecoder();
+    /** Whether nothing has been parsed yet, so the next bytes can start with a BOM. */
+    private _atStart = true;
 
     constructor(cbs: Partial<Handler>, options?: ParserOptions) {
         super({ decodeStrings: false });
@@ -24,11 +26,19 @@ export class WritableStream extends Writable {
         encoding: string,
         callback: () => void,
     ): void {
+        let text: string;
         if (encoding === "buffer") {
-            this._parser.write(this._decoder.write(chunk));
+            text = this._decoder.write(chunk);
+            // Unlike `TextDecoder`, `StringDecoder` keeps the BOM.
+            if (this._atStart && text.startsWith("\u{FEFF}")) {
+                this._atStart = false;
+                text = text.slice(1);
+            }
         } else {
-            this._parser.write((chunk ? this._decoder.end() : "") + chunk);
+            text = (chunk ? this._decoder.end() : "") + chunk;
         }
+        if (text) this._atStart = false;
+        this._parser.write(text);
         callback();
     }
 

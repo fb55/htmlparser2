@@ -28,6 +28,31 @@ describe("WritableStream", () => {
         expect(ontext).toHaveBeenCalledWith("€");
     });
 
+    it("should drop a BOM at the start of the bytes", () => {
+        const bytes = Buffer.from("\u{FEFF}\u{FEFF}a\u{FEFF}");
+
+        for (let split = 0; split <= bytes.length; split++) {
+            const ontext = vi.fn();
+            const stream = new WritableStream({ ontext });
+            stream.write(bytes.subarray(0, split));
+            stream.end(bytes.subarray(split));
+            // Only the first one is a BOM, the others are content.
+            expect(ontext.mock.calls.map(([text]) => text).join("")).toBe(
+                "\u{FEFF}a\u{FEFF}",
+            );
+        }
+    });
+
+    it("should preserve a BOM when strings precede the first bytes", () => {
+        const ontext = vi.fn();
+        const stream = new WritableStream({ ontext });
+        stream.write("x");
+        stream.end(Buffer.from("\u{FEFF}a"));
+        expect(ontext.mock.calls.map(([text]) => text).join("")).toBe(
+            "x\u{FEFF}a",
+        );
+    });
+
     it("Basic html", () => testStream("Basic.html"));
     it("Attributes", () => testStream("Attributes.html"));
     it("SVG", () => testStream("Svg.html"));
