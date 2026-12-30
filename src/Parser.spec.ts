@@ -405,6 +405,24 @@ describe("API", () => {
         expect(() => p.write("<__proto__>")).not.toThrow();
     });
 
+    it.each([
+        [
+            "<select><option>A</select>",
+            ["<select>", "<option>", "</option>", "</select>"],
+        ],
+        ["<input>", ["<input>", "</input>"]],
+        ["<textarea>A</textarea>", ["<textarea>", "</textarea>"]],
+    ])(
+        "should keep fallback controls inside a datalist: %s",
+        (html, events) => {
+            expect(tagEvents(`<datalist>${html}</datalist>`)).toStrictEqual([
+                "<datalist>",
+                ...events,
+                "</datalist>",
+            ]);
+        },
+    );
+
     it("should keep an output element inside its button", () => {
         const html = "<button>Count: <output>7</output></button>";
         expect(tagEvents(html)).toStrictEqual([
