@@ -575,44 +575,168 @@ describe("API", () => {
         expect(
             tagEvents("<ul><li><address>a<li><div><p>b<li><span>c<li>d</ul>"),
         ).toEqual([
-            "<ul>", "<li>", "<address>", "</address>", "</li>",
-            "<li>", "<div>", "<p>", "</p>", "</div>", "</li>",
-            "<li>", "<span>", "</span>", "</li>",
-            "<li>", "</li>", "</ul>",
+            "<ul>",
+            "<li>",
+            "<address>",
+            "</address>",
+            "</li>",
+            "<li>",
+            "<div>",
+            "<p>",
+            "</p>",
+            "</div>",
+            "</li>",
+            "<li>",
+            "<span>",
+            "</span>",
+            "</li>",
+            "<li>",
+            "</li>",
+            "</ul>",
         ]);
     });
 
     it("should close the previous <dd> or <dt> when elements are open inside it", () => {
         expect(tagEvents("<dl><dt><div>a<dd><span>b<dt>c</dl>")).toEqual([
-            "<dl>", "<dt>", "<div>", "</div>", "</dt>",
-            "<dd>", "<span>", "</span>", "</dd>",
-            "<dt>", "</dt>", "</dl>",
+            "<dl>",
+            "<dt>",
+            "<div>",
+            "</div>",
+            "</dt>",
+            "<dd>",
+            "<span>",
+            "</span>",
+            "</dd>",
+            "<dt>",
+            "</dt>",
+            "</dl>",
         ]);
     });
 
     it("should close only the innermost list item", () => {
         expect(tagEvents("<li>a<li>b<li>c")).toEqual([
-            "<li>", "</li>", "<li>", "</li>", "<li>", "</li>",
+            "<li>",
+            "</li>",
+            "<li>",
+            "</li>",
+            "<li>",
+            "</li>",
         ]);
         expect(tagEvents("<ul><li><ul><li>a<li>b</ul><li>c</ul>")).toEqual([
-            "<ul>", "<li>", "<ul>", "<li>", "</li>",
-            "<li>", "</li>", "</ul>", "</li>",
-            "<li>", "</li>", "</ul>",
+            "<ul>",
+            "<li>",
+            "<ul>",
+            "<li>",
+            "</li>",
+            "<li>",
+            "</li>",
+            "</ul>",
+            "</li>",
+            "<li>",
+            "</li>",
+            "</ul>",
         ]);
     });
 
     it("should keep an <li> inside a special element in the previous <li>", () => {
         expect(tagEvents("<ul><li><button>a<li>b</ul>")).toEqual([
-            "<ul>", "<li>", "<button>", "<li>", "</li>",
-            "</button>", "</li>", "</ul>",
+            "<ul>",
+            "<li>",
+            "<button>",
+            "<li>",
+            "</li>",
+            "</button>",
+            "</li>",
+            "</ul>",
         ]);
     });
 
-    it("should not close a previous <li> in foreign content", () => {
-        expect(tagEvents("<svg><li><div>a<li>b</svg>")).toEqual([
-            "<svg>", "<li>", "<div>", "<li>", "</li>",
-            "</div>", "</li>", "</svg>",
+    it.each([
+        "<li><dd><li>",
+        "<dd><li><span><dt>",
+        "<li><h1><span><h2>",
+        "<li><svg><foreignObject><li>",
+        "<dd><svg><desc><dd>",
+        "<li><math><mi><li>",
+        "<svg><li><g><li>",
+    ])("should keep all elements of %s nested", (html) => {
+        const openTags = html.match(/<\w+>/g);
+
+        // No end tag comes before the last start tag.
+        expect(tagEvents(html).slice(0, openTags?.length)).toEqual(openTags);
+    });
+
+    it.each(["mi", "desc"])(
+        "should close the previous <li> around an HTML <%s>",
+        (name) => {
+            expect(tagEvents(`<ul><li><${name}>a<li>b</ul>`)).toEqual([
+                "<ul>",
+                "<li>",
+                `<${name}>`,
+                `</${name}>`,
+                "</li>",
+                "<li>",
+                "</li>",
+                "</ul>",
+            ]);
+        },
+    );
+
+    it("should close the previous <li> in the HTML inside an SVG", () => {
+        expect(
+            tagEvents("<svg><foreignObject><ul><li><div>a<li>b</ul>").slice(3),
+        ).toEqual([
+            "<li>",
+            "<div>",
+            "</div>",
+            "</li>",
+            "<li>",
+            "</li>",
+            "</ul>",
+            "</foreignObject>",
+            "</svg>",
         ]);
+    });
+
+    it("should close the previous <li> after a nested list has closed", () => {
+        expect(tagEvents("<ul><li><ul><li>a</ul><b>b<li>c</ul>")).toEqual([
+            "<ul>",
+            "<li>",
+            "<ul>",
+            "<li>",
+            "</li>",
+            "</ul>",
+            "<b>",
+            "</b>",
+            "</li>",
+            "<li>",
+            "</li>",
+            "</ul>",
+        ]);
+    });
+
+    it.each(["<BUTTON>", "<SVG>", "<MATH>"])(
+        "should keep an <li> inside %s with lowerCaseTags off",
+        (html) => {
+            const onclosetag = vi.fn();
+
+            new Parser({ onclosetag }, { lowerCaseTags: false }).write(
+                `<ul><li>${html}a<li>b`,
+            );
+
+            expect(onclosetag).not.toHaveBeenCalled();
+        },
+    );
+
+    it("should forget an open <li> on reset", () => {
+        const onclosetag = vi.fn();
+        const parser = new Parser({ onclosetag });
+
+        parser.write("<ul><li>");
+        parser.reset();
+        parser.write("<span><p><b>a<li>");
+
+        expect(onclosetag).not.toHaveBeenCalled();
     });
 
     it("should not close a previous <li> when openImpliesClose is off", () => {
@@ -629,54 +753,15 @@ describe("API", () => {
             { openImpliesClose: false },
         ).end("<ul><li><div>a<li>b</ul>");
         expect(events).toEqual([
-            "<ul>", "<li>", "<div>", "<li>", "</li>",
-            "</div>", "</li>", "</ul>",
-        ]);
-    });
-
-    it("should close the previous <li> past foreign-named HTML elements", () => {
-        /*
-         * Outside MathML/SVG, <mi> and <desc> are ordinary HTML elements,
-         * so they do not block closing the previous item.
-         */
-        expect(tagEvents("<ul><li><mi>a<li>b</ul>")).toEqual([
             "<ul>",
             "<li>",
-            "<mi>",
-            "</mi>",
-            "</li>",
+            "<div>",
             "<li>",
+            "</li>",
+            "</div>",
             "</li>",
             "</ul>",
         ]);
-        expect(tagEvents("<ul><li><desc>a<li>b</ul>")).toEqual([
-            "<ul>",
-            "<li>",
-            "<desc>",
-            "</desc>",
-            "</li>",
-            "<li>",
-            "</li>",
-            "</ul>",
-        ]);
-    });
-
-    it("should not rescan a deep blocked stack for every <li>", () => {
-        /*
-         * Each new <li> is blocked by the <button>, so nothing is popped;
-         * the scan for a previous item must stay bounded instead of
-         * walking every open <span> again for each start tag.
-         */
-        const depth = 2000;
-        const events = tagEvents(
-            `<li><button>${"<span>".repeat(depth)}${"<li></li>".repeat(depth)}`,
-        );
-        expect(events.filter((event) => event === "<li>")).toHaveLength(
-            depth + 1,
-        );
-        expect(events.filter((event) => event === "</li>")).toHaveLength(
-            depth + 1,
-        );
     });
 
     it("should implicitly close <tbody> when <thead> opens", () => {

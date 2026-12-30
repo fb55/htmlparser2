@@ -22,46 +22,82 @@ const tableSectionTags = new Set([
     "td",
     "th",
 ]);
+const liTags = new Set(["li", "p"]);
 const ddtTags = new Set(["dd", "dt", "p"]);
-const liTag = new Set(["li"]);
-const ddDtTags = new Set(["dd", "dt"]);
-const listItemTags = new Set(["li", "dd", "dt"]);
 const rtpTags = new Set(["rt", "rp"]);
 
 /**
- * Elements in the HTML spec's "special" category. A new `li`, `dd` or `dt`
- * only closes the previous item if no special element other than `address`,
- * `div` or `p` is open inside it.
+ * HTML elements in the "special" category of the HTML Standard, without void
+ * elements, `address`, `div` and `p`, and the roots of SVG and MathML. A new
+ * `li`, `dd` or `dt` closes the previous one only if that is the innermost of
+ * these.
  */
 const specialElements = new Set([
-    "address", "applet", "area", "article", "aside", "base", "basefont",
-    "bgsound", "blockquote", "body", "br", "button", "caption", "center",
-    "col", "colgroup", "dd", "details", "dir", "div", "dl", "dt", "embed",
-    "fieldset", "figcaption", "figure", "footer", "form", "frame",
-    "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header",
-    "hgroup", "hr", "html", "iframe", "img", "input", "keygen", "li",
-    "link", "listing", "main", "marquee", "menu", "meta", "nav", "noembed",
-    "noframes", "noscript", "object", "ol", "p", "param", "plaintext",
-    "pre", "script", "search", "section", "select", "source", "style",
-    "summary", "table", "tbody", "td", "template", "textarea", "tfoot",
-    "th", "thead", "title", "tr", "track", "ul", "wbr", "xmp",
-]);
-
-/**
- * MathML and SVG elements in the HTML spec's "special" category. These
- * names only block closing a previous list item when a foreign ancestor is
- * open; as plain HTML elements (e.g. `<mi>` outside MathML) they are
- * ordinary unknown elements and do not block.
- */
-const foreignSpecialElements = new Set([
-    "mi",
-    "mo",
-    "mn",
-    "ms",
-    "mtext",
-    "annotation-xml",
-    "foreignObject",
-    "desc",
+    "applet",
+    "article",
+    "aside",
+    "bgsound",
+    "blockquote",
+    "body",
+    "button",
+    "caption",
+    "center",
+    "colgroup",
+    "dd",
+    "details",
+    "dir",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "frameset",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "head",
+    "header",
+    "hgroup",
+    "html",
+    "iframe",
+    "li",
+    "listing",
+    "main",
+    "marquee",
+    "math",
+    "menu",
+    "nav",
+    "noembed",
+    "noframes",
+    "noscript",
+    "object",
+    "ol",
+    "plaintext",
+    "pre",
+    "script",
+    "search",
+    "section",
+    "select",
+    "style",
+    "summary",
+    "svg",
+    "table",
+    "tbody",
+    "td",
+    "template",
+    "textarea",
+    "tfoot",
+    "th",
+    "thead",
+    "title",
+    "tr",
+    "ul",
+    "xmp",
 ]);
 
 const openImpliesClose = new Map<string, Set<string>>([
@@ -71,7 +107,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["td", new Set(["thead", "th", "td"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
-    ["li", new Set(["li", "p"])],
+    ["li", liTags],
     ["p", pTag],
     ["h1", headingTags],
     ["h2", headingTags],
@@ -360,6 +396,13 @@ export class Parser implements Callbacks {
      */
     private openCounts: Map<string, number> | null = null;
     private readonly foreignContext: ForeignContext[];
+    /**
+     * Positions in `stack` of the outermost open `li`, `dd` or `dt` and of the
+     * special elements inside it. If the last one is an item, a new item of the
+     * same kind closes it. The first entry is always -1, as V8 allocates again
+     * for an array that was empty.
+     */
+    private readonly specialPositions: number[] = [-1];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
     private readonly lowerCaseAttributeNames: boolean;
@@ -455,64 +498,6 @@ export class Parser implements Callbacks {
         return name;
     }
 
-    /**
-     * Close the previous `li`, `dd` or `dt` when a new one starts, following
-     * the HTML spec's loop for these start tags: scan the stack of open
-     * elements from the top, passing ordinary elements and `address`, `div`
-     * and `p`, and stop at any other special element. If a previous item is
-     * found, pop everything up to and including it.
-     * @param name The start tag being emitted: `li`, `dd` or `dt`.
-     * @param resets The reset count when the start tag began processing, so
-     * a callback resetting the parser stops the pops.
-     * @returns Whether a previous item was closed.
-     */
-    private closePreviousListItem(name: string, resets: number): boolean {
-        const targets = name === "li" ? liTag : ddDtTags;
-        const { openCounts } = this;
-        if (
-            openCounts &&
-            ![...targets].some((target) => openCounts.has(target))
-        ) {
-            return false;
-        }
-
-        /*
-         * Bound the scan like the other stack walks in this file: without a
-         * limit, a blocked item (e.g. `<li><button>` followed by many open
-         * elements and many further `<li>` tags) would rescan the whole
-         * stack for every start tag, making parsing quadratic in the input
-         * size. A previous item deeper than the limit is left open.
-         */
-        const scanFloor = Math.max(0, this.stack.length - STACK_SCAN_LIMIT);
-        const hasForeignAncestor = this.foreignContext.some(
-            (context) => context !== ForeignContext.None,
-        );
-        let index = this.stack.length - 1;
-        while (index >= scanFloor) {
-            const element = this.stack[index];
-            if (targets.has(element)) break;
-            if (
-                (specialElements.has(element) ||
-                    (hasForeignAncestor &&
-                        foreignSpecialElements.has(element))) &&
-                element !== "address" &&
-                element !== "div" &&
-                element !== "p"
-            ) {
-                return false;
-            }
-            index--;
-        }
-        if (index < scanFloor) return false;
-
-        while (this.stack.length > index) {
-            this.popElement(true);
-            // A callback may have reset the parser.
-            if (this.resets !== resets) return true;
-        }
-        return true;
-    }
-
     private emitOpenTag(name: string) {
         this.openTagStart = this.startIndex;
         this.tagname = name;
@@ -537,22 +522,20 @@ export class Parser implements Callbacks {
         const { resets } = this;
         const impliesClose =
             this.impliesCloseEnabled && openImpliesClose.get(name);
+        const isListItem = impliesClose === liTags || impliesClose === ddtTags;
 
-        /*
-         * A new `li`, `dd` or `dt` also closes the previous item when
-         * ordinary elements (or `address`, `div` or `p`) are still open
-         * inside it, which the contiguous check below can't see. In foreign
-         * content these tags are not list items, so they close nothing.
-         */
-        const didCloseListItem =
-            this.impliesCloseEnabled &&
-            listItemTags.has(name) &&
-            !this.isInForeignContext() &&
-            this.closePreviousListItem(name, resets);
-        // A callback may have reset the parser.
-        if (this.resets !== resets) return;
+        if (impliesClose) {
+            if (isListItem && this.specialPositions.length > 1) {
+                const position =
+                    this.specialPositions[this.specialPositions.length - 1];
 
-        if (impliesClose && !didCloseListItem) {
+                // The previous item closes with everything in it.
+                while (impliesClose.has(this.stack[position])) {
+                    this.popElement(true);
+                    // A callback may have reset the parser.
+                    if (this.resets !== resets) return;
+                }
+            }
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&
@@ -588,6 +571,14 @@ export class Parser implements Callbacks {
             }
 
             if (this.htmlMode) {
+                if (
+                    (isListItem || this.specialPositions.length > 1) &&
+                    !this.isInForeignContext() &&
+                    specialElements.has(name.toLowerCase())
+                ) {
+                    this.specialPositions.push(this.stack.length - 1);
+                }
+
                 if (name === "svg") {
                     this.foreignContext.push(ForeignContext.Svg);
                 } else if (name === "math") {
@@ -637,6 +628,12 @@ export class Parser implements Callbacks {
                 htmlIntegrationElements.has(element))
         ) {
             this.foreignContext.pop();
+        }
+        if (
+            this.specialPositions[this.specialPositions.length - 1] ===
+            this.stack.length
+        ) {
+            this.specialPositions.pop();
         }
         this.cbs.onclosetag?.(element, isImplied);
     }
@@ -1034,6 +1031,7 @@ export class Parser implements Callbacks {
         this.endIndex = 0;
         this.cbs.onparserinit?.(this);
         this.buffers.length = 0;
+        this.specialPositions.length = 1;
         this.foreignContext.length = 0;
         this.foreignContext.unshift(ForeignContext.None);
         this.bufferOffset = 0;
