@@ -284,10 +284,13 @@ describe("API", () => {
         const doctypes = [
             '!DOCTYPE a [<!ENTITY b "c"><!ELEMENT a (#PCDATA)>]',
             '!DOCTYPE a SYSTEM "a.dtd" [\n<!ENTITY b "c">\n] ',
-            // `]` and `>` in literals, comments and processing instructions
-            `!DOCTYPE a [<!ENTITY b "]>'<b/>"><!ENTITY c ']>"'>]`,
-            "!DOCTYPE a [<!-- isn't -> ]> <b/> ---><!ENTITY b 'c'>]",
-            `!DOCTYPE a [<?b isn't > ]> <b/> ??><!ENTITY b "c">]`,
+            // Markup and brackets in an entity value, quotes in a comment
+            `!DOCTYPE a [<!ENTITY b "<b c='d'>[e]</b><?f g?>"><!-- isn't -->]`,
+            '!DOCTYPE a [<!ENTITY b "<![CDATA[<b/>]]>">]',
+            // Brackets in an identifier
+            '!DOCTYPE a SYSTEM "a[.dtd"',
+            `!DOCTYPE a SYSTEM "it's[.dtd"`,
+            `!DOCTYPE a SYSTEM '"[.dtd' [<!ENTITY b "c">]`,
             "!DOCTYPE a []",
             "!DOCTYPE a",
         ];
@@ -325,9 +328,15 @@ describe("API", () => {
             '!DOCTYPE a [<!ENTITY b "c"',
             "x",
         ]);
-        expect(getDoctypeEvents("<!D><!ENTITY [>x", { xmlMode: true })).toEqual(
-            ["!D", "!ENTITY [", "x"],
-        );
+        expect(
+            getDoctypeEvents("<!D><!DATA [><!DOCTYPE[>x", { xmlMode: true }),
+        ).toEqual(["!D", "!DATA [", "!DOCTYPE[", "x"]);
+        // A missing quote doesn't affect what follows the doctype.
+        expect(
+            getDoctypeEvents('<!DOCTYPE a "[><!DOCTYPE a [<!ENTITY b "c">]>x', {
+                xmlMode: true,
+            }),
+        ).toEqual(['!DOCTYPE a "[', '!DOCTYPE a [<!ENTITY b "c">]', "x"]);
         // An unfinished doctype is dropped, like other unfinished markup.
         expect(
             getDoctypeEvents('<!DOCTYPE a [<!ENTITY b "c">', { xmlMode: true }),
