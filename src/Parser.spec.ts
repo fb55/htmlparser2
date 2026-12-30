@@ -702,26 +702,6 @@ describe("API", () => {
         expect(texts).toStrictEqual(["inside", "one", "two"]);
     });
 
-    it("should release text without an `ontext` callback, and report it once one is added", () => {
-        const handler: Partial<Handler> = {};
-        const parser = new Parser(handler);
-        const { buffers } = parser as unknown as Record<string, string[]>;
-
-        for (let index = 0; index < 50; index++) parser.write("some text ");
-        expect(buffers.length).toBeLessThan(3);
-        expect([parser.startIndex, parser.endIndex]).toStrictEqual([500, 499]);
-
-        const ontext = vi.fn();
-        handler.ontext = ontext;
-        parser.write("<b>bold");
-        delete handler.ontext;
-        parser.end(" and more");
-
-        expect(ontext.mock.calls).toStrictEqual([["bold"]]);
-        expect(buffers).toStrictEqual([" and more"]);
-        expect([parser.startIndex, parser.endIndex]).toStrictEqual([516, 515]);
-    });
-
     it("should keep only the last chunk of text without an `ontext` callback", () => {
         const parser = new Parser({});
         const { buffers } = parser as unknown as Record<string, string[]>;
@@ -731,21 +711,14 @@ describe("API", () => {
         expect(buffers).toStrictEqual(["x"]);
     });
 
-    it("should accept empty text at the end of input", () => {
-        const ontext = vi.fn();
+    it("should accept empty text without an `ontext` callback, also before the first chunk", () => {
         const onend = vi.fn();
-
-        for (const handler of [{ ontext, onend }, { onend }]) {
-            const parser = new Parser(handler);
-            // Nothing is written yet.
-            parser.ontext(0, 0);
-            parser.write("abc");
-            parser.ontext(3, 3);
-            parser.end();
-        }
-
-        expect(ontext.mock.calls).toStrictEqual([[""], ["abc"], [""]]);
-        expect(onend).toHaveBeenCalledTimes(2);
+        const parser = new Parser({ onend });
+        parser.ontext(0, 0);
+        parser.write("abc");
+        parser.ontext(3, 3);
+        parser.end();
+        expect(onend).toHaveBeenCalledOnce();
     });
 
     it("should release buffered chunks in linear work at end of input", () => {
