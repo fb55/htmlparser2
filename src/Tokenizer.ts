@@ -1,6 +1,3 @@
-/* eslint-disable unicorn/prefer-includes-over-repeated-comparisons -- Keep hot ASCII comparisons allocation free. */
-/* eslint-disable unicorn/no-break-in-nested-loop -- Keep the tokenizer state dispatch inline in its character-processing loop. */
-
 import {
     DecodingMode,
     HtmlEntityDecoder,
@@ -152,6 +149,7 @@ const Sequences = {
     StyleEnd: encoder.encode("</style"),
     TitleEnd: encoder.encode("</title"),
     TextareaEnd: encoder.encode("</textarea"),
+    XmlCommentEnd: encoder.encode("-->"),
     XmpEnd: encoder.encode("</xmp"),
 };
 
@@ -174,6 +172,7 @@ const specialStartSequences = new Map<number, Uint8Array>([
  * Tokenizer implementation used by `Parser`.
  */
 export default class Tokenizer {
+    private readonly cbs: Callbacks;
     /** The current state the tokenizer is in. */
     private state = State.Text;
     /** The read buffer. */
@@ -218,8 +217,9 @@ export default class Tokenizer {
             recognizeSelfClosing?: boolean;
             recognizeCDATA?: boolean;
         },
-        private readonly cbs: Callbacks,
+        cbs: Callbacks,
     ) {
+        this.cbs = cbs;
         this.xmlMode = xmlMode;
         this.decodeEntities = decodeEntities;
         this.recognizeSelfClosing = recognizeSelfClosing;
@@ -415,7 +415,6 @@ export default class Tokenizer {
      */
     private stateInCommentLike(c: number): void {
         if (
-            !this.xmlMode &&
             this.currentSequence === Sequences.CommentEnd &&
             this.sequenceIndex <= 1 &&
             /*
@@ -446,7 +445,11 @@ export default class Tokenizer {
                 if (this.currentSequence === Sequences.CdataEnd) {
                     this.cbs.oncdata(this.sectionStart, this.index, 2);
                 } else {
-                    this.cbs.oncomment(this.sectionStart, this.index, 3);
+                    this.cbs.oncomment(
+                        this.sectionStart,
+                        this.index,
+                        this.currentSequence.length - 1,
+                    );
                 }
 
                 this.sequenceIndex = 0;
@@ -470,8 +473,9 @@ export default class Tokenizer {
      * XML allows a lot more characters here (@see https://www.w3.org/TR/REC-xml/#NT-NameStartChar).
      * We allow anything that wouldn't end the tag.
      * @param c Current character code point.
+     * @returns Whether a tag name can start with the character.
      */
-    private isTagStartChar(c: number) {
+    private isTagStartChar(c: number): boolean {
         return this.xmlMode ? !isEndOfTagSection(c) : isASCIIAlpha(c);
     }
 
@@ -497,8 +501,14 @@ export default class Tokenizer {
 
                 this.isSpecial = false;
                 this.sectionStart = endOfText + 2; // Skip over the `</`
-                this.stateInClosingTagName(c);
-                return; // We are done; skip the rest of the function.
+                if (this.running) {
+                    this.stateInClosingTagName(c);
+                } else {
+                    // Reconsume the delimiter on resume if `ontext` paused.
+                    this.state = State.InClosingTagName;
+                    this.index--;
+                }
+                return;
             }
 
             this.sequenceIndex = 0;
@@ -703,7 +713,7 @@ export default class Tokenizer {
             this.stateInAttributeValueNoQuotes(c); // Reconsume token
         }
     }
-    private handleInAttributeValue(c: number, quote: number) {
+    private handleInAttributeValue(c: number, quote: number): void {
         if (
             c === quote ||
             (!this.decodeEntities && this.fastForwardTo(quote))
@@ -838,7 +848,9 @@ export default class Tokenizer {
     private stateBeforeComment(c: number): void {
         if (c === CharCodes.Dash) {
             this.state = State.InCommentLike;
-            this.currentSequence = Sequences.CommentEnd;
+            this.currentSequence = this.xmlMode
+                ? Sequences.XmlCommentEnd
+                : Sequences.CommentEnd;
             this.sequenceIndex = 0;
             this.sectionStart = this.index + 1;
         } else if (this.xmlMode) {
@@ -861,7 +873,7 @@ export default class Tokenizer {
         this.sectionStart = this.index + 1;
     }
 
-    private startEntity() {
+    private startEntity(): void {
         this.baseState = this.state;
         this.state = State.InEntity;
         this.sectionEnd = this.index;
@@ -904,7 +916,7 @@ export default class Tokenizer {
     /**
      * Remove data that has already been consumed from the buffer.
      */
-    private cleanup() {
+    private cleanup(): void {
         // If we are inside of text or attributes, emit what we already have.
         if (this.running && this.sectionStart !== this.index) {
             if (
@@ -925,7 +937,7 @@ export default class Tokenizer {
         }
     }
 
-    private shouldContinue() {
+    private shouldContinue(): boolean {
         return this.index < this.buffer.length + this.offset && this.running;
     }
 
@@ -934,7 +946,7 @@ export default class Tokenizer {
      *
      * States that are more likely to be hit are higher up, as a performance improvement.
      */
-    private parse() {
+    private parse(): void {
         while (this.shouldContinue()) {
             const c = this.buffer.charCodeAt(this.index - this.offset);
             switch (this.state) {
@@ -1049,7 +1061,7 @@ export default class Tokenizer {
         this.cleanup();
     }
 
-    private finish() {
+    private finish(): void {
         this.finished = true;
         if (this.state === State.InEntity) {
             this.entityDecoder.end();
@@ -1131,7 +1143,7 @@ export default class Tokenizer {
     }
 
     /** Handle any trailing data. */
-    private handleTrailingData() {
+    private handleTrailingData(): void {
         const endIndex = this.buffer.length + this.offset;
 
         if (
