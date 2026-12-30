@@ -31,15 +31,18 @@ describe("end() from a callback", () => {
         expect(events.join("")).toBe("<script>x</script>y[end]");
     });
 
-    it("should still end the document after a callback threw", () => {
+    it.each([
+        [">", "<div></div>[end]"],
+        ["</p>", "<div><p></p></div>[end]"],
+    ])("should still end the document after %s threw", (thrower, expected) => {
         const { events, parser } = setUp((event) => {
-            if (event === ">") throw new Error("thrown");
+            if (event === thrower) throw new Error("thrown");
         });
         parser.pause();
-        for (const chunk of ["<p>x", "<b>y"]) parser.write(chunk);
+        for (const chunk of ["<div><p><div>x", "<b>y"]) parser.write(chunk);
         expect(() => parser.resume()).toThrow("thrown");
         parser.end();
-        expect(events.join("")).toBe("<p></p>[end]");
+        expect(events.join("")).toBe(expected);
     });
 
     it("should end on resume() when a later callback throws", () => {

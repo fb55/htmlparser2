@@ -310,6 +310,8 @@ export class Parser implements Callbacks {
     private attribname = "";
     private attribvalue = "";
     private attribs: null | Record<string, string> = null;
+    /** The length of `stack` while its top is a start tag that has not ended yet, otherwise 0. */
+    private unfinishedDepth = 0;
     private readonly stack: string[] = [];
     /**
      * How many elements of each name `stack` holds, kept once the stack is
@@ -463,6 +465,7 @@ export class Parser implements Callbacks {
         }
         if (!this.isVoidElement(name)) {
             this.stack.push(name);
+            this.unfinishedDepth = this.stack.length;
             if (this.openCounts) {
                 this.openCounts.set(name, (this.openCounts.get(name) ?? 0) + 1);
             } else if (this.stack.length > STACK_SCAN_LIMIT) {
@@ -491,6 +494,7 @@ export class Parser implements Callbacks {
 
     private endOpenTag(isImplied: boolean): void {
         this.startIndex = this.openTagStart;
+        this.unfinishedDepth = 0;
 
         if (this.attribs) {
             this.cbs.onopentag?.(this.tagname, this.attribs, isImplied);
@@ -903,8 +907,8 @@ export class Parser implements Callbacks {
             this.writeIndex = 1;
         }
 
-        // A start tag left unfinished is dropped: `onopentag` was never called for it.
-        if (this.stack.at(-1) === this.tagname) this.stack.pop();
+        // `onopentag` was never called for this tag.
+        if (this.stack.length === this.unfinishedDepth) this.stack.pop();
 
         if (this.cbs.onclosetag) {
             // Set the end index for all remaining tags
