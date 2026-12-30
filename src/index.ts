@@ -28,6 +28,7 @@ export type Options = ParserOptions & DomHandlerOptions;
  * Parses the data, returns the resulting document.
  * @param data The data that should be parsed.
  * @param options Optional options for the parser and DOM handler.
+ * @returns The parsed document.
  */
 export function parseDocument(data: string, options?: Options): Document {
     const handler = new DomHandler(undefined, options);
@@ -40,6 +41,7 @@ export function parseDocument(data: string, options?: Options): Document {
  * @param callback A callback that will be called once parsing has been completed, with the resulting document.
  * @param options Optional options for the parser and DOM handler.
  * @param elementCallback An optional callback that will be called every time a tag has been completed inside of the DOM.
+ * @returns The parser. Write the document to it.
  */
 export function createDocumentStream(
     callback: (error: Error | null, document: Document) => void,
@@ -75,6 +77,7 @@ const parseFeedDefaultOptions = { xmlMode: true };
  * Parse a feed.
  * @param feed The feed that should be parsed, as a string.
  * @param options Optionally, options for parsing. When using this, you should set `xmlMode` to `true`.
+ * @returns The feed, or `null` if the document contains none.
  */
 export function parseFeed(
     feed: string,
