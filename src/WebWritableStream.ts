@@ -19,7 +19,6 @@ import { type Handler, Parser, type ParserOptions } from "./Parser.js";
  * await response.body.pipeTo(stream);
  * ```
  */
-// eslint-disable-next-line n/no-unsupported-features/node-builtins -- Web Streams API; requires a runtime with WritableStream (browsers, Deno, Node ≥18.0)
 export class WebWritableStream extends WritableStream<string | Uint8Array> {
     constructor(cbs: Partial<Handler>, options?: ParserOptions) {
         const parser = new Parser(cbs, options);
