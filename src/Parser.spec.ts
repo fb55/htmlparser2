@@ -182,6 +182,66 @@ describe("API", () => {
         expect(onclosetag).toHaveBeenNthCalledWith(2, "hr", 9);
     });
 
+    it("should include the whole closing tag in the position", () => {
+        const cases = ["</b >", "</b\n>"].flatMap((closingTag) => [
+            { closingTag, xmlMode: false },
+            { closingTag, xmlMode: true },
+        ]);
+
+        for (const { closingTag, xmlMode } of cases) {
+            const html = `<b>x${closingTag}y<i>`;
+
+            for (let split = 0; split <= html.length; split++) {
+                const sources: string[] = [];
+                const handler: Partial<Handler> = {};
+                const p = new Parser(handler, { xmlMode });
+                const addSource = () => {
+                    sources.push(html.slice(p.startIndex, p.endIndex + 1));
+                };
+                handler.onopentag = addSource;
+                handler.ontext = addSource;
+                handler.onclosetag = (_name, isImplied) => {
+                    if (!isImplied) addSource();
+                };
+
+                p.write(html.slice(0, split));
+                p.write(html.slice(split));
+                p.end();
+
+                expect(sources.slice(-3)).toEqual([closingTag, "y", "<i>"]);
+            }
+        }
+    });
+
+    it("should ignore a closing tag left unfinished at EOF", () => {
+        const onclosetag = vi.fn();
+
+        new Parser({ onclosetag }).end("<b>x</b ");
+
+        // The element is closed by the end of the input instead.
+        expect(onclosetag.mock.calls).toEqual([["b", true]]);
+    });
+
+    it("should keep HTML-only comment endings inside XML comments", () => {
+        const comments: string[] = [];
+        const texts: string[] = [];
+
+        new Parser(
+            {
+                oncomment(data) {
+                    comments.push(data);
+                },
+                ontext(data) {
+                    texts.push(data);
+                },
+            },
+            { xmlMode: true },
+        ).end("<!--a--!>b-->c");
+
+        expect(comments).toStrictEqual(["a--!>b"]);
+        expect(texts).toStrictEqual(["c"]);
+    });
+
     it("should preserve declaration names outside of HTML mode", () => {
         const onprocessinginstruction = vi.fn();
 
@@ -287,6 +347,27 @@ describe("API", () => {
 
         p.write("</p>");
         expect(isCalled).toBe(true);
+    });
+
+    it("should not count an ignored `</>` as part of the next node", () => {
+        const html = "a</>b</><i></>&amp;</i></><!--c-->";
+        const nodes: string[] = [];
+        const handler: Partial<Handler> = {};
+        const parser = new Parser(handler);
+        const add = () => {
+            nodes.push(html.slice(parser.startIndex, parser.endIndex + 1));
+        };
+        handler.onopentag = add;
+        handler.onclosetag = add;
+        handler.ontext = add;
+        handler.oncomment = add;
+
+        for (const character of html) {
+            parser.write(character);
+        }
+        parser.end();
+
+        expect(nodes).toEqual(["a", "b", "<i>", "&amp;", "</i>", "<!--c-->"]);
     });
 
     it("should parse <__proto__> (#387)", () => {
@@ -552,6 +633,44 @@ describe("API", () => {
         expect(tbodyClose).toBeLessThan(theadOpen);
     });
 
+    it("should keep a <button> inside <select> open (customizable select)", () => {
+        expect(
+            tagEvents(
+                "<select><button><selectedcontent></selectedcontent></button><option>A</option></select>",
+            ),
+        ).toEqual([
+            "<select>",
+            "<button>",
+            "<selectedcontent>",
+            "</selectedcontent>",
+            "</button>",
+            "<option>",
+            "</option>",
+            "</select>",
+        ]);
+    });
+
+    it("should still close an open <button> when another <button> starts", () => {
+        expect(tagEvents("<button>A<button>B")).toEqual([
+            "<button>",
+            "</button>",
+            "<button>",
+            "</button>",
+        ]);
+    });
+
+    it.each(["option", "optgroup", "datalist"])(
+        "should keep a <button> inside <%s>",
+        (name) => {
+            expect(tagEvents(`<${name}><button>A</button></${name}>`)).toEqual([
+                `<${name}>`,
+                "<button>",
+                "</button>",
+                `</${name}>`,
+            ]);
+        },
+    );
+
     it("should implicitly close <td> when <th> opens", () => {
         const onclosetag = vi.fn();
         const onopentagname = vi.fn();
@@ -618,6 +737,38 @@ describe("API", () => {
         parser.end("<a><b><c>");
         expect(closed).toStrictEqual(["c", "b"]);
     });
+
+    it.each(["script", "textarea"])(
+        "should wait for resume before closing <%s> when ontext pauses",
+        (tag) => {
+            const input = `<${tag}>x</${tag}>y`;
+            for (let split = 0; split <= input.length; split++) {
+                const events: string[] = [];
+                const parser = new Parser({
+                    ontext(data) {
+                        events.push(data);
+                        if (data === "x") parser.pause();
+                    },
+                    onclosetag(name, isImplied) {
+                        events.push(`close ${name} ${isImplied}`);
+                    },
+                    onend() {
+                        events.push("end");
+                    },
+                });
+                parser.write(input.slice(0, split));
+                parser.end(input.slice(split));
+                expect(events).toStrictEqual(["x"]);
+                parser.resume();
+                expect(events).toStrictEqual([
+                    "x",
+                    `close ${tag} false`,
+                    "y",
+                    "end",
+                ]);
+            }
+        },
+    );
 
     it.each(["abc", "<!--ab", "&amp"])(
         "should only handle the end of %s once after pause/resume",

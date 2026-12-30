@@ -7,19 +7,6 @@ const formTags = new Set([
     "option",
     "optgroup",
     "select",
-    "button",
-    "datalist",
-    "textarea",
-]);
-/*
- * Other form controls leave an open `<button>` alone: a button may contain
- * them, and only another `<button>` closes it.
- */
-const formControlTags = new Set([
-    "input",
-    "option",
-    "optgroup",
-    "select",
     "datalist",
     "textarea",
 ]);
@@ -52,11 +39,11 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["h4", headingTags],
     ["h5", headingTags],
     ["h6", headingTags],
-    ["select", formControlTags],
-    ["input", formControlTags],
-    ["button", formTags],
-    ["datalist", formControlTags],
-    ["textarea", formControlTags],
+    ["select", formTags],
+    ["input", formTags],
+    ["button", new Set(["button"])],
+    ["datalist", formTags],
+    ["textarea", formTags],
     ["option", new Set(["option"])],
     ["optgroup", new Set(["optgroup", "option"])],
     ["dd", ddtTags],
@@ -232,7 +219,7 @@ export interface ParserOptions {
 
     /**
      * If set to `true`, self-closing tags will trigger the onclosetag event even if xmlMode is not set to `true`.
-     * NOTE: If xmlMode is set to `true` then self-closing tags will always be recognized.
+     * In xmlMode, self-closing tags are recognized unless this is explicitly set to `false`.
      * @default xmlMode
      */
     recognizeSelfClosing?: boolean;
@@ -684,11 +671,16 @@ export class Parser implements Callbacks {
 
     /**
      * @param start Start index for the current parser event.
-     * @param endIndex End index for the current parser event.
+     * @param endIndex End index of the tag name.
+     * @param tagEnd Index of the `>` that ends the tag.
      * @internal
      */
-    onclosetag(start: number, endIndex: number): void {
-        this.endIndex = endIndex;
+    onclosetag(
+        start: number,
+        endIndex: number,
+        tagEnd: number = endIndex,
+    ): void {
+        this.endIndex = tagEnd;
         const name = this.readTagName(start, endIndex);
 
         if (!this.isVoidElement(name)) {
@@ -715,7 +707,7 @@ export class Parser implements Callbacks {
         }
 
         // Set `startIndex` for next node
-        this.startIndex = endIndex + 1;
+        this.startIndex = tagEnd + 1;
     }
 
     /**

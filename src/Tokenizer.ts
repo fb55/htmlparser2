@@ -111,7 +111,12 @@ export interface Callbacks {
     onattribend(quote: QuoteType, endIndex: number): void;
     onattribname(start: number, endIndex: number): void;
     oncdata(start: number, endIndex: number, endOffset: number): void;
-    onclosetag(start: number, endIndex: number): void;
+    /**
+     * @param start Start index of the tag name.
+     * @param endIndex End index of the tag name.
+     * @param tagEnd Index of the `>` that ends the tag.
+     */
+    onclosetag(start: number, endIndex: number, tagEnd?: number): void;
     oncomment(start: number, endIndex: number, endOffset: number): void;
     ondeclaration(start: number, endIndex: number): void;
     onend(): void;
@@ -147,6 +152,7 @@ const Sequences = {
     StyleEnd: encoder.encode("</style"),
     TitleEnd: encoder.encode("</title"),
     TextareaEnd: encoder.encode("</textarea"),
+    XmlCommentEnd: encoder.encode("-->"),
     XmpEnd: encoder.encode("</xmp"),
 };
 
@@ -177,8 +183,8 @@ export default class Tokenizer {
     private sectionStart = 0;
     /** The index within the buffer that we are currently looking at. */
     private index = 0;
-    /** The start of the last entity. */
-    private entityStart = 0;
+    /** Where the current section ends: the start of an entity, or the end of a closing tag's name. */
+    private sectionEnd = 0;
     /** Some behavior, eg. when decoding entities, is done while we are in another state. This keeps track of the other state type. */
     private baseState = State.Text;
     /** For special parsing behavior inside of script and style tags. */
@@ -410,7 +416,6 @@ export default class Tokenizer {
      */
     private stateInCommentLike(c: number): void {
         if (
-            !this.xmlMode &&
             this.currentSequence === Sequences.CommentEnd &&
             this.sequenceIndex <= 1 &&
             /*
@@ -441,7 +446,11 @@ export default class Tokenizer {
                 if (this.currentSequence === Sequences.CdataEnd) {
                     this.cbs.oncdata(this.sectionStart, this.index, 2);
                 } else {
-                    this.cbs.oncomment(this.sectionStart, this.index, 3);
+                    this.cbs.oncomment(
+                        this.sectionStart,
+                        this.index,
+                        this.currentSequence.length - 1,
+                    );
                 }
 
                 this.sequenceIndex = 0;
@@ -492,8 +501,14 @@ export default class Tokenizer {
 
                 this.isSpecial = false;
                 this.sectionStart = endOfText + 2; // Skip over the `</`
-                this.stateInClosingTagName(c);
-                return; // We are done; skip the rest of the function.
+                if (this.running) {
+                    this.stateInClosingTagName(c);
+                } else {
+                    // Reconsume the delimiter on resume if `ontext` paused.
+                    this.state = State.InClosingTagName;
+                    this.index--;
+                }
+                return;
             }
 
             this.sequenceIndex = 0;
@@ -588,9 +603,13 @@ export default class Tokenizer {
                 this.sectionStart = this.index;
             }
         } else if (c === CharCodes.Gt) {
-            this.state = State.Text;
-            if (!this.xmlMode) {
-                this.sectionStart = this.index + 1;
+            if (this.xmlMode) {
+                this.state = State.Text;
+            } else {
+                // A closing tag with an empty name; it closes nothing.
+                this.state = State.InClosingTagName;
+                this.sectionStart = this.index;
+                this.stateInClosingTagName(c);
             }
         } else {
             this.state = this.isTagStartChar(c)
@@ -604,8 +623,7 @@ export default class Tokenizer {
             return;
         }
 
-        this.cbs.onclosetag(this.sectionStart, this.index);
-        this.sectionStart = -1;
+        this.sectionEnd = this.index;
         this.state = State.AfterClosingTagName;
         this.stateAfterClosingTagName(c);
     }
@@ -615,6 +633,7 @@ export default class Tokenizer {
             return;
         }
 
+        this.cbs.onclosetag(this.sectionStart, this.sectionEnd, this.index);
         this.state = State.Text;
         this.sectionStart = this.index + 1;
     }
@@ -829,7 +848,9 @@ export default class Tokenizer {
     private stateBeforeComment(c: number): void {
         if (c === CharCodes.Dash) {
             this.state = State.InCommentLike;
-            this.currentSequence = Sequences.CommentEnd;
+            this.currentSequence = this.xmlMode
+                ? Sequences.XmlCommentEnd
+                : Sequences.CommentEnd;
             this.sequenceIndex = 0;
             this.sectionStart = this.index + 1;
         } else if (this.xmlMode) {
@@ -855,7 +876,7 @@ export default class Tokenizer {
     private startEntity() {
         this.baseState = this.state;
         this.state = State.InEntity;
-        this.entityStart = this.index;
+        this.sectionEnd = this.index;
         this.entityDecoder.startEntity(
             this.xmlMode
                 ? DecodingMode.Strict
@@ -1169,18 +1190,18 @@ export default class Tokenizer {
             this.baseState !== State.Text &&
             this.baseState !== State.InSpecialTag
         ) {
-            if (this.sectionStart < this.entityStart) {
-                this.cbs.onattribdata(this.sectionStart, this.entityStart);
+            if (this.sectionStart < this.sectionEnd) {
+                this.cbs.onattribdata(this.sectionStart, this.sectionEnd);
             }
-            this.sectionStart = this.entityStart + consumed;
+            this.sectionStart = this.sectionEnd + consumed;
             this.index = this.sectionStart - 1;
 
             this.cbs.onattribentity(cp);
         } else {
-            if (this.sectionStart < this.entityStart) {
-                this.cbs.ontext(this.sectionStart, this.entityStart);
+            if (this.sectionStart < this.sectionEnd) {
+                this.cbs.ontext(this.sectionStart, this.sectionEnd);
             }
-            this.sectionStart = this.entityStart + consumed;
+            this.sectionStart = this.sectionEnd + consumed;
             this.index = this.sectionStart - 1;
 
             this.cbs.ontextentity(cp, this.sectionStart);
