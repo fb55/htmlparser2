@@ -3,15 +3,17 @@
     "version": "12.0.0",
     "description": "Fast & forgiving HTML/XML parser",
     "keywords": [
+        "atom",
+        "dom",
+        "feed",
         "html",
         "parser",
-        "streams",
-        "xml",
-        "dom",
         "rss",
-        "feed",
-        "atom"
+        "streams",
+        "xml"
     ],
+    "license": "MIT",
+    "author": "Felix Boehm <me@feedic.com>",
     "repository": {
         "type": "git",
         "url": "git://github.com/fb55/htmlparser2.git"
@@ -23,10 +25,14 @@
             "url": "https://github.com/sponsors/fb55"
         }
     ],
-    "license": "MIT",
-    "author": "Felix Boehm <me@feedic.com>",
-    "sideEffects": false,
+    "files": [
+        "dist",
+        "!**/*.map"
+    ],
     "type": "module",
+    "sideEffects": false,
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
     "exports": {
         ".": {
             "types": "./dist/index.d.ts",
@@ -41,25 +47,13 @@
             "default": "./dist/WritableStream.js"
         }
     },
-    "main": "./dist/index.js",
-    "types": "./dist/index.d.ts",
-    "files": [
-        "dist",
-        "src",
-        "!**/*.spec.ts",
-        "!src/**/__tests__/**",
-        "!src/**/__fixtures__/**",
-        "!src/**/__snapshots__/**"
-    ],
     "scripts": {
-        "build": "tsc",
-        "format": "npm run format:es && npm run format:biome",
-        "format:biome": "biome check --write .",
-        "format:es": "npm run lint:es -- --fix",
-        "lint": "npm run lint:es && npm run lint:ts && npm run lint:biome",
-        "lint:biome": "biome check .",
-        "lint:es": "eslint .",
-        "lint:ts": "tsc --noEmit -p tsconfig.eslint.json",
+        "build": "tsc -p tsconfig.build.json",
+        "format": "npm run lint:ox -- --fix && npm run format:ox",
+        "format:ox": "oxfmt",
+        "lint": "npm run lint:ox && npm run lint:ts && npm run format:ox -- --check",
+        "lint:ox": "oxlint",
+        "lint:ts": "tsc",
         "prepublishOnly": "npm run build",
         "test": "npm run test:vi && npm run lint",
         "test:vi": "vitest run"
@@ -71,13 +65,11 @@
         "entities": "^9.0.0"
     },
     "devDependencies": {
-        "@biomejs/biome": "^2.6.12",
-        "@feedic/eslint-config": "^0.5.0",
         "@types/node": "^26.6.12",
-        "eslint": "^10.17.0",
-        "eslint-config-biome": "^2.6.12",
-        "typescript": "^6.0.3",
-        "typescript-eslint": "^8.77.0",
+        "oxfmt": "^0.84.0",
+        "oxlint": "^1.99.0",
+        "oxlint-tsgolint": "^7.1.2000",
+        "typescript": "^7.1.2",
         "vitest": "^5.1.2"
     },
     "engines": {
