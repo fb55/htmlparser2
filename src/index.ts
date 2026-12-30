@@ -10,12 +10,7 @@ import {
     type Element,
 } from "domhandler";
 
-export {
-    DomHandler,
-    // Old name for DomHandler
-    DomHandler as DefaultHandler,
-    type DomHandlerOptions,
-} from "domhandler";
+export { DomHandler, type DomHandlerOptions } from "domhandler";
 
 /**
  * Combined parser and handler options.
