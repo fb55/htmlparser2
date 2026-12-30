@@ -4,6 +4,7 @@
  */
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
+import { types } from "node:util";
 import { type Handler, Parser, type ParserOptions } from "./Parser.js";
 
 /**
@@ -31,7 +32,13 @@ export class WritableStream extends Writable {
                 this._parser.write((chunk ? this._decoder.end() : "") + chunk);
             }
         } catch (error) {
-            callback(error as Error);
+            callback(
+                types.isNativeError(error)
+                    ? error
+                    : new Error("Parser handler threw a non-Error value", {
+                          cause: error,
+                      }),
+            );
             return;
         }
         callback();

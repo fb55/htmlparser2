@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import * as fs from "node:fs/promises";
 import { Readable } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import * as helper from "./__fixtures__/testHelper.js";
 import type { Handler, ParserOptions } from "./Parser.js";
@@ -48,6 +49,37 @@ describe("WritableStream", () => {
         expect(source.destroyed).toBe(true);
         expect(stream.destroyed).toBe(true);
     });
+
+    it("should preserve errors from another realm", async () => {
+        const error = runInNewContext("new Error('Rejected element')") as Error;
+        const stream = new WritableStream({
+            onopentag() {
+                throw error;
+            },
+        });
+
+        await expect(pipeline(Readable.from(["<div>"]), stream)).rejects.toBe(
+            error,
+        );
+    });
+
+    it.each([null, undefined, false, 0, ""])(
+        "should reject a pipeline when a handler throws %j",
+        async (value) => {
+            const source = Readable.from(["<div>"]);
+            const stream = new WritableStream({
+                onopentag() {
+                    throw value;
+                },
+            });
+
+            await expect(pipeline(source, stream)).rejects.toMatchObject({
+                name: "Error",
+                cause: value,
+            });
+            expect(stream.destroyed).toBe(true);
+        },
+    );
 
     it("should flush incomplete bytes before a string chunk", () => {
         const ontext = vi.fn();
