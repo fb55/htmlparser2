@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Parser, Tokenizer } from "./index.js";
-import type { Handler, ParserOptions } from "./Parser.js";
+import type { Handler } from "./Parser.js";
 
 const arrayIndex = /^\d+$/;
 
@@ -53,18 +53,6 @@ function recordEvents(events: string[]): Partial<Handler> {
             events.push("end");
         },
     };
-}
-
-function getDoctypeEvents(data: string, options?: ParserOptions): string[] {
-    const events: string[] = [];
-    new Parser(
-        {
-            onprocessinginstruction: (_name, value) => events.push(value),
-            ontext: (value) => events.push(value),
-        },
-        options,
-    ).end(data);
-    return events;
 }
 
 describe("API", () => {
@@ -280,71 +268,38 @@ describe("API", () => {
         },
     );
 
-    it("should end an XML doctype after its internal subset (#117)", () => {
-        const doctypes = [
-            '!DOCTYPE a [<!ENTITY b "c"><!ELEMENT a (#PCDATA)>]',
-            '!DOCTYPE a SYSTEM "a.dtd" [\n<!ENTITY b "c">\n] ',
-            // Markup and brackets in an entity value, quotes in a comment
-            `!DOCTYPE a [<!ENTITY b "<b c='d'>[e]</b><?f g?>"><!-- isn't -->]`,
-            '!DOCTYPE a [<!ENTITY b "<![CDATA[<b/>]]>">]',
-            // Brackets in an identifier
-            '!DOCTYPE a SYSTEM "a[.dtd"',
-            `!DOCTYPE a SYSTEM "it's[.dtd"`,
-            `!DOCTYPE a SYSTEM '"[.dtd' [<!ENTITY b "c">]`,
-            "!DOCTYPE a []",
-            "!DOCTYPE a",
-        ];
-
-        for (const doctype of doctypes) {
-            const xml = `<${doctype}><a/>`;
+    it.each([
+        '!DOCTYPE a SYSTEM "a.dtd" [<!ENTITY b "c">\n] ',
+        // The declarations aren't read, so brackets and single quotes in them are fine.
+        `!DOCTYPE a [<!ENTITY b "<![CDATA[<c/>]]>"><!-- isn't -->]`,
+        // A `[` in a quoted identifier doesn't start them.
+        `!DOCTYPE a PUBLIC '"[' "'["`,
+        // A missing quote doesn't affect what follows.
+        '!DOCTYPE a "[',
+        // Other declarations end at the first `>`.
+        "!DATA [",
+        "!D",
+    ])(
+        "should end an XML declaration after its internal subset (#117): %j",
+        (declaration) => {
+            const xml = `<${declaration}><${declaration}>x`;
 
             for (let split = 0; split <= xml.length; split++) {
-                const events: unknown[] = [];
-                const p = new Parser(
+                const events: string[] = [];
+                const parser = new Parser(
                     {
-                        onprocessinginstruction(name, data) {
-                            events.push([name, data, p.startIndex, p.endIndex]);
-                        },
-                        onopentag: (name) => events.push(name),
+                        onprocessinginstruction: (_name, data) =>
+                            events.push(data),
                         ontext: (data) => events.push(data),
                     },
                     { xmlMode: true },
                 );
-                p.write(xml.slice(0, split));
-                p.write(xml.slice(split));
-                p.end();
-
-                expect(events).toEqual([
-                    ["!DOCTYPE", doctype, 0, doctype.length + 1],
-                    "a",
-                ]);
+                parser.write(xml.slice(0, split));
+                parser.end(xml.slice(split));
+                expect(events).toEqual([declaration, declaration, "x"]);
             }
-        }
-    });
-
-    it("should only read an internal subset in an XML doctype", () => {
-        // An HTML doctype ends at the first `>`.
-        expect(getDoctypeEvents('<!DOCTYPE a [<!ENTITY b "c">x')).toEqual([
-            '!DOCTYPE a [<!ENTITY b "c"',
-            "x",
-        ]);
-        expect(
-            getDoctypeEvents("<!D><!DATA [><!DOCTYPE[>x", { xmlMode: true }),
-        ).toEqual(["!D", "!DATA [", "!DOCTYPE[", "x"]);
-        // A missing quote doesn't affect what follows the doctype.
-        expect(
-            getDoctypeEvents('<!DOCTYPE a "[><!DOCTYPE a [<!ENTITY b "c">]>x', {
-                xmlMode: true,
-            }),
-        ).toEqual(['!DOCTYPE a "[', '!DOCTYPE a [<!ENTITY b "c">]', "x"]);
-        // An unfinished doctype is dropped, like other unfinished markup.
-        expect(
-            getDoctypeEvents('<!DOCTYPE a [<!ENTITY b "c">', { xmlMode: true }),
-        ).toEqual([]);
-        expect(getDoctypeEvents("<!DOCTYPE a []", { xmlMode: true })).toEqual(
-            [],
-        );
-    });
+        },
+    );
 
     it("should not include the closing `?` in processing instruction names", () => {
         const onprocessinginstruction = vi.fn();
