@@ -45,8 +45,23 @@ const specialElements = new Set([
     "pre", "script", "search", "section", "select", "source", "style",
     "summary", "table", "tbody", "td", "template", "textarea", "tfoot",
     "th", "thead", "title", "tr", "track", "ul", "wbr", "xmp",
-    // MathML text integration points and SVG elements in the special category.
-    "mi", "mo", "mn", "ms", "mtext", "annotation-xml", "foreignObject", "desc",
+]);
+
+/**
+ * MathML and SVG elements in the HTML spec's "special" category. These
+ * names only block closing a previous list item when a foreign ancestor is
+ * open; as plain HTML elements (e.g. `<mi>` outside MathML) they are
+ * ordinary unknown elements and do not block.
+ */
+const foreignSpecialElements = new Set([
+    "mi",
+    "mo",
+    "mn",
+    "ms",
+    "mtext",
+    "annotation-xml",
+    "foreignObject",
+    "desc",
 ]);
 
 const openImpliesClose = new Map<string, Set<string>>([
@@ -461,12 +476,25 @@ export class Parser implements Callbacks {
             return false;
         }
 
+        /*
+         * Bound the scan like the other stack walks in this file: without a
+         * limit, a blocked item (e.g. `<li><button>` followed by many open
+         * elements and many further `<li>` tags) would rescan the whole
+         * stack for every start tag, making parsing quadratic in the input
+         * size. A previous item deeper than the limit is left open.
+         */
+        const scanFloor = Math.max(0, this.stack.length - STACK_SCAN_LIMIT);
+        const hasForeignAncestor = this.foreignContext.some(
+            (context) => context !== ForeignContext.None,
+        );
         let index = this.stack.length - 1;
-        while (index >= 0) {
+        while (index >= scanFloor) {
             const element = this.stack[index];
             if (targets.has(element)) break;
             if (
-                specialElements.has(element) &&
+                (specialElements.has(element) ||
+                    (hasForeignAncestor &&
+                        foreignSpecialElements.has(element))) &&
                 element !== "address" &&
                 element !== "div" &&
                 element !== "p"
@@ -475,7 +503,7 @@ export class Parser implements Callbacks {
             }
             index--;
         }
-        if (index < 0) return false;
+        if (index < scanFloor) return false;
 
         while (this.stack.length > index) {
             this.popElement(true);
