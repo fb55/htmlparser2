@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { Parser, Tokenizer } from "./index.js";
 
 // Records what the handler gets, and calls `react` after each event.
-function setUp(react: (event: string) => void) {
+function setUp(react: (event: string) => void): {
+    events: string[];
+    parser: Parser;
+} {
     const events: string[] = [];
-    const record = (event: string) => {
+    function record(event: string): void {
         events.push(event);
         react(event);
-    };
+    }
     const parser = new Parser({
         onopentagname: (name) => record(`<${name}`),
         onopentag: () => record(">"),
