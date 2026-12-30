@@ -24,10 +24,12 @@ function runTest(input: string, options?: ParserOptions): Promise<void> {
             }
 
             if (firstResult) {
+                // oxlint-disable-next-line vitest/no-conditional-expect -- The second result has to match the first.
                 expect(actual).toStrictEqual(firstResult);
                 resolve();
             } else {
                 firstResult = actual && [...actual];
+                // oxlint-disable-next-line vitest/no-conditional-expect -- The first result has to match the snapshot.
                 expect(actual).toMatchSnapshot();
             }
         });

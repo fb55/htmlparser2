@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-relative-parent-imports -- The helper is in a folder below the parser.
 import type { Handler, Parser } from "../Parser.js";
 
 interface Event {
@@ -78,7 +79,7 @@ export function getEventCollector(
         {},
         {
             get:
-                (_, event: string) =>
+                (_target, event: string) =>
                 (...data: unknown[]) =>
                     handle(event, data),
         },

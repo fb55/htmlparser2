@@ -3,6 +3,7 @@ import { Parser, type ParserOptions } from "./Parser.js";
 export type { Handler, ParserOptions } from "./Parser.js";
 export { Parser } from "./Parser.js";
 
+// oxlint-disable-next-line import/first -- It stands next to the exports that belong to it.
 import {
     type Document,
     DomHandler,
@@ -49,6 +50,7 @@ export function createDocumentStream(
     elementCallback?: (element: Element) => void,
 ): Parser {
     const handler: DomHandler = new DomHandler(
+        // oxlint-disable-next-line promise/prefer-await-to-callbacks -- The caller gets the document through a callback.
         (error: Error | null) => callback(error, handler.root),
         options,
         elementCallback,
@@ -67,6 +69,7 @@ export {
     QuoteType,
 } from "./Tokenizer.js";
 
+// oxlint-disable-next-line import/first -- It stands next to the exports that belong to it.
 import { type Feed, getFeed } from "domutils";
 
 export { type Feed, getFeed } from "domutils";

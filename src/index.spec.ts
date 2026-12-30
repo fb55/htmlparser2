@@ -10,6 +10,7 @@ import {
 } from "./index.js";
 
 // Add an `attributes` prop to the Element for now, to make it possible for Jest to render DOM nodes.
+// oxlint-disable-next-line vitest/require-hook -- All tests need the property.
 Object.defineProperty(Element.prototype, "attributes", {
     get(this: Element) {
         return Object.entries(this.attribs).map(([name, value]) => ({

@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-nodejs-modules -- Oxlint reads this file in Node.js.
 import { builtinModules } from "node:module";
 
 import { defineConfig } from "oxlint";
@@ -32,9 +33,7 @@ const toolingImports = [
     ].map((name) => `!${name}{,/**}`),
 ];
 
-/** The Node.js modules that `src/WritableStream.ts` is made for. */
-const nodeStreamImports = ["node:stream", "node:string_decoder"];
-
+// oxlint-disable-next-line import/no-default-export -- Oxlint reads the default export.
 export default defineConfig({
     plugins: [
         "eslint",
@@ -71,29 +70,18 @@ export default defineConfig({
                 ],
             },
         ],
-        // The default of 20 is too low for `emitOpenTag` and the tokenizer's `parse`.
-        complexity: ["error", { max: 30 }],
         curly: ["error", "multi-line"],
-        eqeqeq: ["error", "smart"],
-        // `c` is a code unit, `p` a parser and `_` an unused parameter.
-        "id-length": ["error", { exceptions: ["c", "p", "_"] }],
+        // `c` is a code unit, and `p` a parser.
+        "id-length": ["error", { exceptions: ["c", "p"] }],
         "one-var": ["error", "never"],
         "func-style": ["error", "declaration", { allowTypeAnnotation: true }],
-        // In a module, a function declared in a block is scoped to that block.
+        // Contradicts func-style, which asks for declarations. In a module, one in a block is scoped to that block.
         "no-inner-declarations": [
             "error",
             "functions",
             { blockScopedFunctions: "allow" },
         ],
         "no-use-before-define": ["error", { functions: false }],
-        "prefer-arrow-callback": ["error", { allowNamedFunctions: true }],
-        "prefer-destructuring": ["error", { object: true, array: false }],
-        "capitalized-comments": [
-            "error",
-            "always",
-            // (Lines continuing a comment continue its sentence.)
-            { ignorePattern: "oxfmt-ignore", ignoreConsecutiveComments: true },
-        ],
         yoda: ["error", "never"],
         "no-unused-vars": [
             "error",
@@ -110,10 +98,6 @@ export default defineConfig({
             { cases: { camelCase: true, pascalCase: true } },
         ],
         "unicorn/no-array-reduce": ["error", { allowSimpleOperations: true }],
-        "unicorn/numeric-separators-style": [
-            "error",
-            { hexadecimal: { onlyIfContainsSeparator: true } },
-        ],
         "typescript/explicit-function-return-type": [
             "error",
             { allowExpressions: true },
@@ -127,10 +111,6 @@ export default defineConfig({
         "typescript/no-confusing-void-expression": [
             "error",
             { ignoreArrowShorthand: true },
-        ],
-        "typescript/no-unnecessary-condition": [
-            "error",
-            { allowConstantLoopConditions: "only-allowed-literals" },
         ],
         // An option or callback result that is missing counts as `false`.
         "typescript/strict-boolean-expressions": [
@@ -211,47 +191,12 @@ export default defineConfig({
         {
             files: ["src/WritableStream.ts"],
             rules: {
-                // This stream is for Node.js. It may import these two modules, and no others.
-                "import/no-nodejs-modules": [
-                    "error",
-                    { allow: nodeStreamImports },
-                ],
-                "no-restricted-imports": [
-                    "error",
-                    {
-                        patterns: [
-                            {
-                                group: [
-                                    ...publishedImports,
-                                    ...nodeStreamImports.map(
-                                        (name) => `!${name}`,
-                                    ),
-                                ],
-                                message:
-                                    "The Node.js stream may only import runtime dependencies and the stream modules.",
-                            },
-                        ],
-                    },
-                ],
-                // `_write` and `_final` are methods of Node.js streams, `_parser` and `_decoder` existing private fields.
+                // `_parser` and `_decoder` are existing private fields.
                 "no-underscore-dangle": [
                     "error",
-                    { allow: ["_write", "_final", "_parser", "_decoder"] },
+                    { allow: ["_parser", "_decoder"] },
                 ],
                 // Node.js passes callbacks to `_write` and `_final`.
-                "promise/prefer-await-to-callbacks": "off",
-                // `_write` adds a chunk typed as a string or a buffer to a string.
-                "typescript/restrict-plus-operands": "off",
-                // `_write` tests whether that chunk is an empty string.
-                "typescript/strict-boolean-expressions": "off",
-            },
-        },
-        {
-            files: ["src/index.ts"],
-            rules: {
-                // Each import stands next to the exports that belong to it.
-                "import/first": "off",
-                // `createDocumentStream` reports the document to a callback.
                 "promise/prefer-await-to-callbacks": "off",
             },
         },
@@ -260,39 +205,21 @@ export default defineConfig({
             rules: {
                 // The quote of an attribute and the name of a declaration each depend on more than two cases.
                 "no-nested-ternary": "off",
-                // The loop tests the stack, which `popElement` shortens.
-                "no-unmodified-loop-condition": "off",
-                // The `u` flag makes no difference to `reNameEnd`, which finds whitespace and slashes.
-                "require-unicode-regexp": "off",
-                // `fromCodePoint` is taken from `String` above the import.
-                "import/first": "off",
-                // `getInstructionName` still calls `substr`; replacing it changes the published code.
-                "typescript/no-deprecated": "off",
-                // `emitOpenTag` tests a set that can be `false` or missing, and `end` a chunk that can be empty or missing.
-                "typescript/strict-boolean-expressions": "off",
                 // Oxfmt removes the parentheses that this rule wants around a nested conditional.
                 "unicorn/no-nested-ternary": "off",
                 // Handlers receive `null` as the quote of an unquoted attribute.
                 "unicorn/no-null": "off",
                 // `at` may return `undefined`, which the lookups of these elements don't accept.
                 "unicorn/prefer-at": "off",
-                // The same `substr` call as for `typescript/no-deprecated`.
-                "unicorn/prefer-string-slice": "off",
             },
         },
         {
             files: ["src/Tokenizer.ts"],
             rules: {
-                // `typescript/switch-exhaustiveness-check` finds states without a case.
-                "default-case": "off",
                 // `| 0x20` lowercases an ASCII letter.
                 "no-bitwise": "off",
                 // The comments beside code units and states show the characters.
                 "no-inline-comments": "off",
-                // `startEntity` picks one of three decoding modes.
-                "no-nested-ternary": "off",
-                // The class is the default export of its module.
-                "import/no-default-export": "off",
                 // `CharCodes` names code units, which the tokenizer compares with the ones it reads.
                 "typescript/no-unsafe-enum-comparison": "off",
                 // Oxfmt removes the parentheses that this rule wants around a nested conditional.
@@ -308,15 +235,6 @@ export default defineConfig({
                 "oxc/no-const-enum": "off",
                 // States and contexts are numbered in order; their values do not matter.
                 "typescript/prefer-enum-initializers": "off",
-            },
-        },
-        {
-            files: ["*.config.ts"],
-            rules: {
-                // The tools load the default export.
-                "import/no-default-export": "off",
-                // The tools run on Node.js.
-                "import/no-nodejs-modules": "off",
             },
         },
         {
@@ -340,23 +258,11 @@ export default defineConfig({
                 ],
                 // One test follows a parser from its creation through pauses and a reset.
                 "vitest/max-expects": ["error", { max: 10 }],
-                // Both calls have to run before the tests are collected.
-                "vitest/require-hook": [
-                    "error",
-                    {
-                        allowedFunctionCalls: [
-                            "Object.defineProperty",
-                            "setFlagsFromString",
-                        ],
-                    },
-                ],
 
                 // Variables that a callback fills start without a value.
                 "init-declarations": "off",
                 // The tests run on Node.js.
                 "import/no-nodejs-modules": "off",
-                // The fixtures are in a folder below the modules that they import.
-                "import/no-relative-parent-imports": "off",
                 // The tests wait for streams.
                 "oxc/no-async-await": "off",
                 // The tests turn callbacks into promises.
@@ -371,8 +277,6 @@ export default defineConfig({
                 "unicorn/no-null": "off",
                 // Handlers are objects with `on…` methods and have no `addEventListener`.
                 "unicorn/prefer-add-event-listener": "off",
-                // `runTest` compares the first result with a snapshot and the second with the first.
-                "vitest/no-conditional-expect": "off",
                 // Handlers in the tests act on some events only.
                 "vitest/no-conditional-in-test": "off",
                 // `vitest/prefer-importing-vitest-globals` asks for the opposite.
