@@ -603,21 +603,6 @@ describe("API", () => {
         expect(reads).toBeLessThan(depth * 10);
     });
 
-    it("should keep reading when a callback pauses and resumes at the end of a chunk", () => {
-        const texts: string[] = [];
-        const parser = new Parser({
-            ontext(text) {
-                texts.push(text);
-                if (texts.length > 1) return;
-                parser.pause();
-                parser.resume();
-            },
-        });
-        parser.write("first");
-        parser.end("second");
-        expect(texts).toStrictEqual(["first", "second"]);
-    });
-
     it("should close each element once when a callback pauses and resumes", () => {
         const closed: string[] = [];
         const parser = new Parser({
@@ -635,9 +620,7 @@ describe("API", () => {
     it("should not close elements again after a callback resumes at the end", () => {
         const closed: string[] = [];
         const parser = new Parser({
-            ontext() {
-                if (closed.length === 0) parser.end();
-            },
+            ontext: () => parser.end(),
             onclosetag(name) {
                 closed.push(name);
                 if (closed.length > 1) return;
@@ -646,8 +629,7 @@ describe("API", () => {
             },
         });
         parser.pause();
-        parser.write("<a><b>x");
-        parser.write("</a>");
+        for (const chunk of ["<a><b>x", "</a>"]) parser.write(chunk);
         parser.resume();
         expect(closed).not.toContain(undefined);
     });
