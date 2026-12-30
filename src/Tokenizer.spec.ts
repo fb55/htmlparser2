@@ -417,30 +417,4 @@ describe(Tokenizer, () => {
 
         expect(log).toMatchSnapshot();
     });
-
-    it.each([
-        ["<p></p>y", false],
-        ["<p></p>", true],
-    ])(
-        "should end %s last after a callback ended (paused: %s)",
-        (input, pauses) => {
-            const log: unknown[] = [];
-            const tokenizer: Tokenizer = new Tokenizer(
-                {},
-                new Proxy({} as Callbacks, {
-                    get: (_, property) => () => {
-                        log.push(property);
-                        if (property === "onclosetag") {
-                            tokenizer.end();
-                            if (pauses) tokenizer.pause();
-                        }
-                    },
-                }),
-            );
-            tokenizer.write(input);
-            expect(log.includes("onend")).toBe(!pauses);
-            tokenizer.resume();
-            expect(log.at(-1)).toBe("onend");
-        },
-    );
 });

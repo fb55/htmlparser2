@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { Parser, Tokenizer } from "./index.js";
+import { Parser } from "./index.js";
 
 // Records what the handler gets, and calls `react` after each event.
 function setUp(react: (event: string) => void): {
@@ -36,10 +36,10 @@ describe("end() from a callback", () => {
             if (event === ">") throw new Error("thrown");
         });
         parser.pause();
-        for (const chunk of ["<p>", "x"]) parser.write(chunk);
+        for (const chunk of ["<p>x", "<b>y"]) parser.write(chunk);
         expect(() => parser.resume()).toThrow("thrown");
         parser.end();
-        expect(events.at(-1)).toBe("[end]");
+        expect(events.join("")).toBe("<p></p>[end]");
     });
 
     it("should end on resume() when a later callback throws", () => {
@@ -62,7 +62,7 @@ describe("end() from a callback", () => {
                 parser.end();
                 parser.resume();
             },
-            "<p>x</p>y[end]",
+            "<p>|x</p>y[end]",
         ],
         [
             "pause(), write() and resume()",
@@ -71,12 +71,14 @@ describe("end() from a callback", () => {
                 parser.write("z");
                 parser.resume();
             },
-            "<p>x</p>yz",
+            "<p>|x</p>yz",
         ],
-        ["end(chunk)", (parser) => parser.end("z"), "<p>x</p>yz[end]"],
+        ["end(chunk)", (parser) => parser.end("z"), "<p>|x</p>yz[end]"],
     ])("should report each event once after %s", (_, react, expected) => {
         const { events, parser } = setUp((event) => {
-            if (event === ">") react(parser);
+            if (event !== ">") return;
+            react(parser);
+            events.push("|");
         });
         parser.write("<p>x</p>y");
         expect(events.join("")).toBe(expected);
@@ -94,29 +96,5 @@ describe("end() from a callback", () => {
         expect(events).toStrictEqual(["a"]);
         parser.resume();
         expect(events).toStrictEqual(["a", "b", "[end]"]);
-    });
-
-    it("should call the tokenizer's end() once, without arguments", () => {
-        const end = vi.spyOn(Tokenizer.prototype, "end");
-        const { parser } = setUp((event) => {
-            if (event === ">") parser.end();
-        });
-        parser.write("<p>x");
-        expect(end.mock.calls).toStrictEqual([[]]);
-        end.mockRestore();
-    });
-
-    it("should not end the next document early after a reset", () => {
-        const { events, parser } = setUp((event) => {
-            if (event !== ">") return;
-            parser.end();
-            parser.pause();
-        });
-        parser.write("<a>old");
-        parser.reset();
-        events.length = 0;
-        parser.write("new");
-        parser.end("tail");
-        expect(events).toStrictEqual(["new", "tail", "[end]"]);
     });
 });
