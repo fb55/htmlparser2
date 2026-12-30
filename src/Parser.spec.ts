@@ -922,7 +922,13 @@ describe("API", () => {
     });
 
     it("should support custom tokenizer", () => {
-        class CustomTokenizer extends Tokenizer {}
+        const running: boolean[] = [];
+        class CustomTokenizer extends Tokenizer {
+            override resume(): void {
+                running.push(this.running);
+                super.resume();
+            }
+        }
 
         let isCustomTokenizer = false;
         const p = new Parser(
@@ -935,8 +941,11 @@ describe("API", () => {
             },
             { Tokenizer: CustomTokenizer },
         );
+        p.pause();
+        p.resume();
         p.end();
 
         expect(isCustomTokenizer).toBe(true);
+        expect(running).toStrictEqual([false]);
     });
 });
