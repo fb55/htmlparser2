@@ -207,7 +207,7 @@ describe("Tokenizer", () => {
                 ["onopentagname", 27, 28],
                 ["onopentagend", 28],
                 ["ontext", 29, 33],
-                ["onclosetag", 35, 36],
+                ["onclosetag", 35, 36, 36],
                 ["ontext", 37, 41],
                 ["ontextentity", 60, 44],
                 ["onend"],
@@ -235,7 +235,7 @@ describe("Tokenizer", () => {
                 ["onopentagend", 6],
                 ["ontext", 7, 8],
                 ["ontextentity", 38, 13],
-                ["onclosetag", 15, 20],
+                ["onclosetag", 15, 20, 20],
                 ["onend"],
             ]));
     });
@@ -244,6 +244,27 @@ describe("Tokenizer", () => {
         expect(
             tokenize("<!-- --!><img src=x onerror=alert(1)>-->"),
         ).toMatchSnapshot();
+    });
+
+    it("should only close XML comments on -->", () => {
+        for (const [input, expected] of [
+            ["<!--a--!>b-->", [["oncomment", 4, 12, 2], ["onend"]]],
+            ["<!--a--!>", [["oncomment", 4, 9, 0], ["onend"]]],
+        ] as const) {
+            for (let split = 0; split <= input.length; split++) {
+                expect(
+                    tokenize(
+                        (tokenizer) => {
+                            tokenizer.write(input.slice(0, split));
+                            tokenizer.write(input.slice(split));
+                            tokenizer.end();
+                        },
+                        { xmlMode: true },
+                    ),
+                    `split ${split}`,
+                ).toEqual(expected);
+            }
+        }
     });
 
     it("should handle abruptly closed comments", () => {
@@ -318,7 +339,7 @@ describe("Tokenizer", () => {
             ["onopentagend", 7],
             ["ontext", 8, 10],
             ["ontext", 10, 12],
-            ["onclosetag", 14, 20],
+            ["onclosetag", 14, 20, 21],
             ["ontext", 22, 23],
             ["onend"],
         ]);

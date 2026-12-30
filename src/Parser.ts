@@ -7,7 +7,6 @@ const formTags = new Set([
     "option",
     "optgroup",
     "select",
-    "button",
     "datalist",
     "textarea",
 ]);
@@ -22,6 +21,7 @@ const tableSectionTags = new Set([
     "tr",
     "td",
     "th",
+    "p",
 ]);
 const ddtTags = new Set(["dd", "dt", "p"]);
 const rtpTags = new Set(["rt", "rp"]);
@@ -30,9 +30,9 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["caption", tableSectionTags],
     ["col", new Set(["caption"])],
     ["colgroup", new Set(["caption", "colgroup"])],
-    ["tr", new Set(["caption", "colgroup", "tr", "th", "td"])],
-    ["th", new Set(["caption", "colgroup", "th", "td"])],
-    ["td", new Set(["caption", "colgroup", "thead", "th", "td"])],
+    ["tr", new Set(["caption", "colgroup", "tr", "th", "td", "p"])],
+    ["th", new Set(["caption", "colgroup", "th", "td", "p"])],
+    ["td", new Set(["caption", "colgroup", "thead", "th", "td", "p"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
     ["li", new Set(["li", "p"])],
@@ -45,7 +45,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["h6", headingTags],
     ["select", formTags],
     ["input", formTags],
-    ["button", formTags],
+    ["button", new Set(["button"])],
     ["datalist", formTags],
     ["textarea", formTags],
     ["option", new Set(["option"])],
@@ -481,6 +481,11 @@ export class Parser implements Callbacks {
                         this.stack[this.stack.length - 1] === "colgroup") &&
                     this.isInForeignContext()
                 ) &&
+                // A table tag closes a `p` only directly in a cell.
+                (this.stack[this.stack.length - 1] !== "p" ||
+                    !impliesClose.has("td") ||
+                    this.stack[this.stack.length - 2] === "td" ||
+                    this.stack[this.stack.length - 2] === "th") &&
                 // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
                 (name !== "hr" ||
                     this.stack[this.stack.length - 1] === "p" ||
@@ -723,11 +728,16 @@ export class Parser implements Callbacks {
 
     /**
      * @param start Start index for the current parser event.
-     * @param endIndex End index for the current parser event.
+     * @param endIndex End index of the tag name.
+     * @param tagEnd Index of the `>` that ends the tag.
      * @internal
      */
-    onclosetag(start: number, endIndex: number): void {
-        this.endIndex = endIndex;
+    onclosetag(
+        start: number,
+        endIndex: number,
+        tagEnd: number = endIndex,
+    ): void {
+        this.endIndex = tagEnd;
         const name = this.readTagName(start, endIndex);
 
         if (!this.isVoidElement(name)) {
@@ -754,7 +764,7 @@ export class Parser implements Callbacks {
         }
 
         // Set `startIndex` for next node
-        this.startIndex = endIndex + 1;
+        this.startIndex = tagEnd + 1;
     }
 
     /**
