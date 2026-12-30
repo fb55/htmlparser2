@@ -7,7 +7,6 @@ const formTags = new Set([
     "option",
     "optgroup",
     "select",
-    "button",
     "datalist",
     "textarea",
 ]);

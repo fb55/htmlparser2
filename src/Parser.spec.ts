@@ -401,6 +401,41 @@ describe("API", () => {
         ]);
     });
 
+    it.each([
+        [
+            "<button><input type=checkbox>Label</button>",
+            ["<button>", "<input>", "</input>", "</button>"],
+        ],
+        [
+            "<button><select><option>A</select>Label</button>",
+            [
+                "<button>",
+                "<select>",
+                "<option>",
+                "</option>",
+                "</select>",
+                "</button>",
+            ],
+        ],
+        [
+            "<button><textarea>A</textarea>Label</button>",
+            ["<button>", "<textarea>", "</textarea>", "</button>"],
+        ],
+        [
+            "<button><datalist><option>A</datalist>Label</button>",
+            [
+                "<button>",
+                "<datalist>",
+                "<option>",
+                "</option>",
+                "</datalist>",
+                "</button>",
+            ],
+        ],
+    ])("should keep form controls inside their button: %s", (html, events) => {
+        expect(tagEvents(html)).toEqual(events);
+    });
+
     it.each(["colgroup", "tbody", "tr"])(
         "should implicitly close <colgroup> when <%s> opens",
         (name) => {
