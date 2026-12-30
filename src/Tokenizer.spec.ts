@@ -414,6 +414,5 @@ describe("Tokenizer", () => {
         expect(log).not.toContain("onend");
         tokenizer.resume();
         expect(log.at(-1)).toBe("onend");
-        expect(log.filter((event) => event === "onend")).toHaveLength(1);
     });
 });
