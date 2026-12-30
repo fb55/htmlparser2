@@ -283,6 +283,38 @@ describe("API", () => {
         ]);
     });
 
+    it.each([
+        // Content MathML
+        ['encoding="MathML-Content"', "<plus></plus><ci>x</ci>"],
+        ["", "<plus></plus><ci>x</ci>"],
+        // HTML ignores the slash
+        ['encoding="text/html"', "<plus><ci>x</ci></plus>"],
+        ["Encoding=Application/XHTML+XML", "<plus><ci>x</ci></plus>"],
+    ])(
+        "should parse the content of <annotation-xml %s> as %s",
+        (attribute, expected) => {
+            let output = "";
+
+            new Parser({
+                onopentagname(name) {
+                    output += `<${name}>`;
+                },
+                ontext(data) {
+                    output += data;
+                },
+                onclosetag(name) {
+                    output += `</${name}>`;
+                },
+            }).end(
+                `<math><annotation-xml ${attribute}><plus/><ci>x</ci></annotation-xml><none/>y</math>`,
+            );
+
+            expect(output).toBe(
+                `<math><annotation-xml>${expected}</annotation-xml><none></none>y</math>`,
+            );
+        },
+    );
+
     it("should preserve declaration casing when lowerCaseTags is disabled", () => {
         const onprocessinginstruction = vi.fn();
 

@@ -298,6 +298,7 @@ export interface Handler {
 }
 
 const reNameEnd = /\s|\//;
+const reHtmlEncoding = /^(?:text\/html|application\/xhtml\+xml)$/i;
 
 /**
  * Incremental parser implementation.
@@ -482,7 +483,14 @@ export class Parser implements Callbacks {
                 } else if (name === "math") {
                     this.foreignContext.push(ForeignContext.MathML);
                 } else if (htmlIntegrationElements.has(name)) {
-                    this.foreignContext.push(ForeignContext.None);
+                    // An `annotation-xml` contains HTML only with a matching `encoding`; see `onattribend`.
+                    this.foreignContext.push(
+                        name === "annotation-xml"
+                            ? this.foreignContext[
+                                  this.foreignContext.length - 1
+                              ]
+                            : ForeignContext.None,
+                    );
                 }
             }
         }
@@ -790,6 +798,15 @@ export class Parser implements Callbacks {
             } else {
                 this.attribs[this.attribname] = this.attribvalue;
             }
+        }
+        if (
+            this.foreignContext.length > 1 &&
+            this.tagname === "annotation-xml" &&
+            this.attribname.toLowerCase() === "encoding" &&
+            reHtmlEncoding.test(this.attribvalue)
+        ) {
+            this.foreignContext[this.foreignContext.length - 1] =
+                ForeignContext.None;
         }
         this.attribvalue = "";
     }
