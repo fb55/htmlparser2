@@ -1,12 +1,54 @@
 import { createReadStream } from "node:fs";
 import * as fs from "node:fs/promises";
-import { finished } from "node:stream/promises";
+import { Readable } from "node:stream";
+import { finished, pipeline } from "node:stream/promises";
 import { describe, expect, it, vi } from "vitest";
 import * as helper from "./__fixtures__/testHelper.js";
 import type { Handler, ParserOptions } from "./Parser.js";
 import { WritableStream } from "./WritableStream.js";
 
 describe("WritableStream", () => {
+    it.each(["<div>", Buffer.from("<div>")])(
+        "should report handler errors through the stream for %j",
+        async (chunk) => {
+            const error = new Error("Rejected element");
+            const onend = vi.fn();
+            const onerror = vi.fn();
+            const callback = vi.fn();
+            const stream = new WritableStream({
+                onopentag() {
+                    throw error;
+                },
+                onend,
+            });
+            stream.on("error", onerror);
+            const completion = finished(stream);
+
+            expect(() => stream.write(chunk, callback)).not.toThrow();
+            await expect(completion).rejects.toBe(error);
+
+            expect(callback).toHaveBeenCalledExactlyOnceWith(error);
+            expect(onerror).toHaveBeenCalledExactlyOnceWith(error);
+            expect(onend).not.toHaveBeenCalled();
+            expect(stream.destroyed).toBe(true);
+        },
+    );
+
+    it("should reject a pipeline when a handler throws", async () => {
+        const error = new Error("Rejected element");
+        const source = Readable.from(["<div>", "<span>"]);
+        const onopentag = vi.fn(() => {
+            throw error;
+        });
+        const stream = new WritableStream({ onopentag });
+
+        await expect(pipeline(source, stream)).rejects.toBe(error);
+
+        expect(onopentag).toHaveBeenCalledTimes(1);
+        expect(source.destroyed).toBe(true);
+        expect(stream.destroyed).toBe(true);
+    });
+
     it("should flush incomplete bytes before a string chunk", () => {
         const ontext = vi.fn();
         const stream = new WritableStream({ ontext });
