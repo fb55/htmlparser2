@@ -574,6 +574,51 @@ describe("API", () => {
         ]);
     });
 
+    it("should close the previous <li> past foreign-named HTML elements", () => {
+        /*
+         * Outside MathML/SVG, <mi> and <desc> are ordinary HTML elements,
+         * so they do not block closing the previous item.
+         */
+        expect(tagEvents("<ul><li><mi>a<li>b</ul>")).toEqual([
+            "<ul>",
+            "<li>",
+            "<mi>",
+            "</mi>",
+            "</li>",
+            "<li>",
+            "</li>",
+            "</ul>",
+        ]);
+        expect(tagEvents("<ul><li><desc>a<li>b</ul>")).toEqual([
+            "<ul>",
+            "<li>",
+            "<desc>",
+            "</desc>",
+            "</li>",
+            "<li>",
+            "</li>",
+            "</ul>",
+        ]);
+    });
+
+    it("should not rescan a deep blocked stack for every <li>", () => {
+        /*
+         * Each new <li> is blocked by the <button>, so nothing is popped;
+         * the scan for a previous item must stay bounded instead of
+         * walking every open <span> again for each start tag.
+         */
+        const depth = 2000;
+        const events = tagEvents(
+            `<li><button>${"<span>".repeat(depth)}${"<li></li>".repeat(depth)}`,
+        );
+        expect(events.filter((event) => event === "<li>")).toHaveLength(
+            depth + 1,
+        );
+        expect(events.filter((event) => event === "</li>")).toHaveLength(
+            depth + 1,
+        );
+    });
+
     it("should implicitly close <tbody> when <thead> opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
