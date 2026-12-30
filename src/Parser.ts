@@ -43,7 +43,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["h6", headingTags],
     ["select", formTags],
     ["input", formTags],
-    ["button", formTags],
+    ["button", new Set(["button"])],
     ["datalist", formTags],
     ["textarea", formTags],
     ["option", new Set(["option"])],
@@ -678,11 +678,16 @@ export class Parser implements Callbacks {
 
     /**
      * @param start Start index for the current parser event.
-     * @param endIndex End index for the current parser event.
+     * @param endIndex End index of the tag name.
+     * @param tagEnd Index of the `>` that ends the tag.
      * @internal
      */
-    onclosetag(start: number, endIndex: number): void {
-        this.endIndex = endIndex;
+    onclosetag(
+        start: number,
+        endIndex: number,
+        tagEnd: number = endIndex,
+    ): void {
+        this.endIndex = tagEnd;
         const name = this.readTagName(start, endIndex);
 
         if (!this.isVoidElement(name)) {
@@ -709,7 +714,7 @@ export class Parser implements Callbacks {
         }
 
         // Set `startIndex` for next node
-        this.startIndex = endIndex + 1;
+        this.startIndex = tagEnd + 1;
     }
 
     /**
