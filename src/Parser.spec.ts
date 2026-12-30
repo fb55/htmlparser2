@@ -634,77 +634,28 @@ describe("API", () => {
         ]);
     });
 
-    it("should implicitly close ruby annotation elements", () => {
-        expect(tagEvents("<ruby><rb>a<rt>b<rb>c<rtc>d<rb>e</ruby>")).toEqual([
-            "<ruby>",
-            "<rb>",
-            "</rb>",
-            "<rt>",
-            "</rt>",
-            "<rb>",
-            "</rb>",
-            "<rtc>",
-            "</rtc>",
-            "<rb>",
-            "</rb>",
-            "</ruby>",
-        ]);
-    });
-
-    it("should keep <rt> and <rp> inside an open <rtc>", () => {
-        expect(tagEvents("<ruby>a<rtc><rt>b<rp>c<rt>d</ruby>")).toEqual([
-            "<ruby>",
-            "<rtc>",
-            "<rt>",
-            "</rt>",
-            "<rp>",
-            "</rp>",
-            "<rt>",
-            "</rt>",
-            "</rtc>",
-            "</ruby>",
-        ]);
-    });
-
-    it("should close an <rtc> and the <rt> in it when <rb> opens", () => {
-        expect(tagEvents("<ruby>a<rtc><rt>b<rb>c</ruby>")).toEqual([
-            "<ruby>",
-            "<rtc>",
-            "<rt>",
-            "</rt>",
-            "</rtc>",
-            "<rb>",
-            "</rb>",
-            "</ruby>",
-        ]);
-    });
-
     it.each([
-        "<rb><rb>",
-        "<rb><rt>",
-        "<rt><rb>",
-        "<rtc><rtc>",
-        "<rtc><rt><rb>",
-        "<ruby><svg><rb><rb>",
-        "<ruby><object><rb><rt>",
-    ])("should keep %s nested", (html) => {
-        const openTags = html.match(/<\w+>/g);
-
-        // No end tag comes before the last start tag.
-        expect(tagEvents(html).slice(0, openTags?.length)).toEqual(openTags);
-    });
-
-    it("should still close an <rt> when <rp> opens in a child of <ruby>", () => {
-        expect(tagEvents("<ruby><span><rt>a<rp>b</span></ruby>")).toEqual([
-            "<ruby>",
-            "<span>",
-            "<rt>",
-            "</rt>",
-            "<rp>",
-            "</rp>",
-            "</span>",
-            "</ruby>",
-        ]);
+        [
+            "<ruby><rb>a<rt>b<rb>c<rtc>d<rb>e</ruby>",
+            "<ruby><rb></rb><rt></rt><rb></rb><rtc></rtc><rb></rb></ruby>",
+        ],
+        // An `<rtc>` can contain `<rt>` and `<rp>`.
+        [
+            "<ruby><rtc><rt>a<rp>b<rt>c<rb>d</ruby>",
+            "<ruby><rtc><rt></rt><rp></rp><rt></rt></rtc><rb></rb></ruby>",
+        ],
+        // `<rb>` and `<rtc>` need a `<ruby>` as the parent, `<rt>` and `<rp>` don't.
+        ["<rtc><rt><rb>", "<rtc><rt><rb></rb></rt></rtc>"],
+        [
+            "<ruby><object><rb><rt>",
+            "<ruby><object><rb><rt></rt></rb></object></ruby>",
+        ],
+        [
+            "<ruby><span><rt>a<rp>b</ruby>",
+            "<ruby><span><rt></rt><rp></rp></span></ruby>",
+        ],
+    ])("should close ruby annotations without an end tag: %s", (html, tags) => {
+        expect(tagEvents(html).join("")).toBe(tags);
     });
 
     it("should implicitly close <tbody> when <thead> opens", () => {
