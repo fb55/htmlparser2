@@ -339,6 +339,7 @@ export class Parser implements Callbacks {
     private ended = false;
     /** Counts `reset()` calls, so a callback's reset can be detected. */
     private resets = 0;
+    private textEntityStart = 0;
     /** The start index of the last event. */
     startIndex = 0;
     /** The end index of the last event. */
@@ -606,6 +607,12 @@ export class Parser implements Callbacks {
      * @internal
      */
     ontextentity(cp: number, endIndex: number): void {
+        // A named entity can emit two code points with the same source range.
+        if (this.startIndex === endIndex) {
+            this.startIndex = this.textEntityStart;
+        } else {
+            this.textEntityStart = this.startIndex;
+        }
         this.endIndex = endIndex - 1;
         this.cbs.ontext?.(fromCodePoint(cp));
         this.startIndex = endIndex;
@@ -921,6 +928,7 @@ export class Parser implements Callbacks {
         this.openCounts = null;
         this.startIndex = 0;
         this.endIndex = 0;
+        this.textEntityStart = 0;
         this.cbs.onparserinit?.(this);
         this.buffers.length = 0;
         this.foreignContext.length = 0;

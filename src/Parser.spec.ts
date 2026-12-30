@@ -283,6 +283,34 @@ describe("API", () => {
         ]);
     });
 
+    it.each([
+        [["a&fjlig;&amp;&NotEqualTilde;b"]],
+        [["a&fj", "lig;&amp;&NotEqual", "Tilde;b"]],
+    ])(
+        "should report the full range for both parts of an entity in %j",
+        (chunks) => {
+            const events: [string, number, number][] = [];
+            const parser = new Parser({
+                ontext(text) {
+                    events.push([text, parser.startIndex, parser.endIndex]);
+                },
+            });
+
+            for (const chunk of chunks) parser.write(chunk);
+            parser.end();
+
+            expect(events).toEqual([
+                ["a", 0, 0],
+                ["f", 1, 7],
+                ["j", 1, 7],
+                ["&", 8, 12],
+                ["\u{2242}", 13, 27],
+                ["\u{338}", 13, 27],
+                ["b", 28, 28],
+            ]);
+        },
+    );
+
     it("should preserve declaration casing when lowerCaseTags is disabled", () => {
         const onprocessinginstruction = vi.fn();
 
