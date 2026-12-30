@@ -58,10 +58,19 @@ function recordEvents(events: string[]): Partial<Handler> {
 
 describe("API", () => {
     it("should preserve prototype-named attributes", () => {
+        const onattribute = vi.fn<Handler["onattribute"]>();
         const onopentag = vi.fn<Handler["onopentag"]>();
-        new Parser({ onopentag }).end(
+        new Parser({ onattribute, onopentag }).end(
             '<div __proto__="first" __proto__="second" constructor="third" class="a" class="b"></div>',
         );
+
+        expect(onattribute.mock.calls.map(([, value]) => value)).toStrictEqual([
+            "first",
+            "second",
+            "third",
+            "a",
+            "b",
+        ]);
 
         // Of repeated attributes, the first one counts.
         const expected = {
