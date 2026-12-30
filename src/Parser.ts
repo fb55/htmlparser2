@@ -970,11 +970,7 @@ export class Parser implements Callbacks {
         }
 
         this.buffers.push(chunk);
-        if (this.tokenizer.running) {
-            // Count the chunk first, as a callback may call `resume()`.
-            this.writeIndex++;
-            this.tokenizer.write(chunk);
-        }
+        this.writeQueued();
     }
 
     /**
@@ -989,13 +985,7 @@ export class Parser implements Callbacks {
 
         if (chunk) this.write(chunk);
         this.ended = true;
-        // A callback's `end()` waits for the queued chunks: `resume()` ends after them.
-        if (
-            this.writeIndex === this.buffers.length ||
-            !isParsing(this.tokenizer)
-        ) {
-            this.tokenizer.end();
-        }
+        this.writeQueued();
     }
 
     /**
@@ -1010,6 +1000,13 @@ export class Parser implements Callbacks {
      */
     resume(): void {
         this.tokenizer.resume();
+        this.writeQueued();
+    }
+
+    /** Passes the queued chunks to the tokenizer, then the end of the input. */
+    private writeQueued(): void {
+        // In a callback, leave this to the call that is parsing.
+        if (isParsing(this.tokenizer)) return;
 
         while (
             this.tokenizer.running &&
@@ -1018,8 +1015,6 @@ export class Parser implements Callbacks {
             this.tokenizer.write(this.buffers[this.writeIndex++]);
         }
 
-        if (this.ended && this.writeIndex === this.buffers.length) {
-            this.tokenizer.end();
-        }
+        if (this.ended) this.tokenizer.end();
     }
 }
