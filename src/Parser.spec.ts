@@ -896,13 +896,17 @@ describe("API", () => {
         expect(buffers).toStrictEqual(["x"]);
     });
 
-    it("should accept empty text without an `ontext` callback, also before the first chunk", () => {
+    it("should accept empty text before a write and deliver it when subscribed", () => {
         const onend = vi.fn<Handler["onend"]>();
-        const parser = new Parser({ onend });
+        const ontext = vi.fn<Handler["ontext"]>();
+        const handler: Partial<Handler> = { onend };
+        const parser = new Parser(handler);
         parser.ontext(0, 0);
         parser.write("abc");
+        handler.ontext = ontext;
         parser.ontext(3, 3);
         parser.end();
+        expect(ontext.mock.calls).toStrictEqual([[""]]);
         expect(onend).toHaveBeenCalledTimes(1);
     });
 
