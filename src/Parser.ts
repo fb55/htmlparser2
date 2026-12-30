@@ -603,9 +603,12 @@ export class Parser implements Callbacks {
      */
     ontext(start: number, endIndex: number): void {
         this.endIndex = endIndex - 1;
-        // Without an `ontext` callback, no slice is cut, but read chunks still have to go.
-        this.releaseBuffers(start);
-        this.cbs.ontext?.(this.getSlice(start, endIndex));
+        if (this.cbs.ontext) {
+            this.cbs.ontext(this.getSlice(start, endIndex));
+        } else if (start !== endIndex) {
+            // Release what is no longer needed. Empty text at the very end has no chunk left.
+            this.releaseBuffers(start);
+        }
         this.startIndex = endIndex;
     }
 

@@ -722,6 +722,21 @@ describe("API", () => {
         expect([parser.startIndex, parser.endIndex]).toStrictEqual([516, 515]);
     });
 
+    it("should accept empty text at the end of input", () => {
+        const ontext = vi.fn();
+        const onend = vi.fn();
+
+        for (const handler of [{ ontext, onend }, { onend }]) {
+            const parser = new Parser(handler);
+            parser.write("abc");
+            parser.ontext(3, 3);
+            parser.end();
+        }
+
+        expect(ontext.mock.calls).toStrictEqual([["abc"], [""]]);
+        expect(onend).toHaveBeenCalledTimes(2);
+    });
+
     it("should release buffered chunks in linear work at end of input", () => {
         const parser = new Parser({});
         const state = parser as unknown as { buffers: string[] };
