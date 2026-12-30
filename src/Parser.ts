@@ -7,7 +7,6 @@ const formTags = new Set([
     "option",
     "optgroup",
     "select",
-    "button",
     "datalist",
     "textarea",
 ]);
@@ -21,6 +20,7 @@ const tableSectionTags = new Set([
     "tr",
     "td",
     "th",
+    "p",
 ]);
 const liTags = new Set(["li", "p"]);
 const ddtTags = new Set(["dd", "dt", "p"]);
@@ -102,9 +102,9 @@ const specialElements = new Set([
 
 const openImpliesClose = new Map<string, Set<string>>([
     ["colgroup", new Set(["colgroup"])],
-    ["tr", new Set(["colgroup", "tr", "th", "td"])],
-    ["th", new Set(["th", "td"])],
-    ["td", new Set(["thead", "th", "td"])],
+    ["tr", new Set(["colgroup", "tr", "th", "td", "p"])],
+    ["th", new Set(["th", "td", "p"])],
+    ["td", new Set(["thead", "th", "td", "p"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
     ["li", liTags],
@@ -354,14 +354,10 @@ export interface Handler {
      * @param value Value of the attribute.
      * @param quote Quotes used around the attribute. `null` if the attribute has no quotes around the value, `undefined` if the attribute has no value.
      */
-    onattribute(
-        name: string,
-        value: string,
-        quote?: string | undefined | null,
-    ): void;
+    onattribute(name: string, value: string, quote?: string | null): void;
     onopentag(
         name: string,
-        attribs: { [s: string]: string },
+        attribs: Record<string, string>,
         isImplied: boolean,
     ): void;
     ontext(data: string): void;
@@ -378,6 +374,7 @@ const reNameEnd = /\s|\//;
  * Incremental parser implementation.
  */
 export class Parser implements Callbacks {
+    private readonly options: ParserOptions;
     /**
      * Store the start index of the current open tag,
      * so we can update the start index for attributes.
@@ -387,7 +384,7 @@ export class Parser implements Callbacks {
     private tagname = "";
     private attribname = "";
     private attribvalue = "";
-    private attribs: null | { [key: string]: string } = null;
+    private attribs: null | Record<string, string> = null;
     private readonly stack: string[] = [];
     /**
      * How many elements of each name `stack` holds, kept once the stack is
@@ -426,10 +423,8 @@ export class Parser implements Callbacks {
     /** The end index of the last event. */
     endIndex = 0;
 
-    constructor(
-        cbs?: Partial<Handler> | null,
-        private readonly options: ParserOptions = {},
-    ) {
+    constructor(cbs?: Partial<Handler> | null, options: ParserOptions = {}) {
+        this.options = options;
         this.cbs = cbs ?? {};
         this.htmlMode = !this.options.xmlMode;
         this.impliesCloseEnabled =
@@ -455,6 +450,7 @@ export class Parser implements Callbacks {
      * alias.
      * @param start Start index of the tag name in the buffer.
      * @param endIndex End index of the tag name in the buffer.
+     * @returns The name after these changes.
      */
     private readTagName(start: number, endIndex: number): string {
         const name = this.lowerCaseTagNames
@@ -498,7 +494,8 @@ export class Parser implements Callbacks {
         return name;
     }
 
-    private emitOpenTag(name: string) {
+    // oxlint-disable-next-line complexity -- One check per rule of the HTML standard on what a start tag closes or ignores.
+    private emitOpenTag(name: string): void {
         this.openTagStart = this.startIndex;
         this.tagname = name;
 
@@ -544,6 +541,11 @@ export class Parser implements Callbacks {
                     this.stack[this.stack.length - 1] === "colgroup" &&
                     this.isInForeignContext()
                 ) &&
+                // A table tag closes a `p` only directly in a cell.
+                (this.stack[this.stack.length - 1] !== "p" ||
+                    !impliesClose.has("td") ||
+                    this.stack[this.stack.length - 2] === "td" ||
+                    this.stack[this.stack.length - 2] === "th") &&
                 // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
                 (name !== "hr" ||
                     this.stack[this.stack.length - 1] === "p" ||
@@ -592,7 +594,7 @@ export class Parser implements Callbacks {
         if (this.cbs.onopentag && this.resets === resets) this.attribs = {};
     }
 
-    private endOpenTag(isImplied: boolean) {
+    private endOpenTag(isImplied: boolean): void {
         this.startIndex = this.openTagStart;
 
         if (this.attribs) {
@@ -612,7 +614,7 @@ export class Parser implements Callbacks {
      * @param isImplied Whether this close is implied (not from an explicit end tag).
      */
     private popElement(isImplied: boolean): void {
-        // biome-ignore lint/style/noNonNullAssertion: The element is guaranteed to exist.
+        // oxlint-disable-next-line typescript/no-non-null-assertion -- The element is guaranteed to exist.
         const element = this.stack.pop()!;
         if (this.openCounts) {
             const count = this.openCounts.get(element) ?? 0;
@@ -638,7 +640,7 @@ export class Parser implements Callbacks {
         this.cbs.onclosetag?.(element, isImplied);
     }
 
-    private closeCurrentTag(isOpenImplied: boolean) {
+    private closeCurrentTag(isOpenImplied: boolean): void {
         const name = this.tagname;
         this.endOpenTag(isOpenImplied);
 
@@ -648,7 +650,7 @@ export class Parser implements Callbacks {
         }
     }
 
-    private getInstructionName(value: string) {
+    private getInstructionName(value: string): string {
         const index = value.search(reNameEnd);
         let name = index < 0 ? value : this.detach(value.substr(0, index));
 
@@ -659,7 +661,7 @@ export class Parser implements Callbacks {
         return name;
     }
 
-    private getSlice(start: number, end: number) {
+    private getSlice(start: number, end: number): string {
         if (start === end) {
             return "";
         }
@@ -681,7 +683,7 @@ export class Parser implements Callbacks {
         return this.detach(slice);
     }
 
-    private detach(slice: string) {
+    private detach(slice: string): string {
         // V8 copies slices shorter than 13 characters; slicing a prefixed copy detaches longer ones from their source.
         return slice.length < 13 || this.options.detachStrings === false
             ? slice
@@ -719,7 +721,10 @@ export class Parser implements Callbacks {
         this.startIndex = endIndex;
     }
 
-    /** @internal */
+    /**
+     * @returns Whether the parser is in SVG or MathML content.
+     * @internal
+     */
     isInForeignContext(): boolean {
         return (
             this.foreignContext[this.foreignContext.length - 1] !==
@@ -732,6 +737,7 @@ export class Parser implements Callbacks {
      * `isInForeignContext`, this is also true for an HTML integration point
      * itself (e.g. `foreignObject`). It decides whether `<![CDATA[` starts a
      * CDATA section.
+     * @returns Whether the current node is an SVG or MathML element.
      * @internal
      */
     isCurrentNodeForeign(): boolean {
@@ -751,6 +757,7 @@ export class Parser implements Callbacks {
      * Checks if the current tag is a void element. Override this if you want
      * to specify your own additional void elements.
      * @param name Name of the pseudo selector.
+     * @returns Whether the element is a void element.
      */
     protected isVoidElement(name: string): boolean {
         return this.htmlMode && voidElements.has(name);
@@ -874,6 +881,12 @@ export class Parser implements Callbacks {
      */
     onattribend(quote: QuoteType, endIndex: number): void {
         this.endIndex = endIndex;
+
+        // An empty tag name marks a nested form ignored by emitOpenTag.
+        if (this.tagname === "") {
+            this.attribvalue = "";
+            return;
+        }
 
         this.cbs.onattribute?.(
             this.attribname,
