@@ -76,6 +76,18 @@ describe("API", () => {
         expect(Object.getPrototypeOf(attributes)).toBe(Object.prototype);
     });
 
+    it("should skip attributes of ignored nested forms", () => {
+        const onattribute = vi.fn<Handler["onattribute"]>();
+        const parser = new Parser({ onattribute });
+        parser.write('<form id="outer"><form hidden id="in&amp;');
+        parser.end('ner"><input name="q"></form>');
+
+        expect(onattribute.mock.calls).toStrictEqual([
+            ["id", "outer", '"'],
+            ["name", "q", '"'],
+        ]);
+    });
+
     it("should work without callbacks", () => {
         const cbs: Partial<Handler> = { onerror: vi.fn<Handler["onerror"]>() };
         const p = new Parser(cbs, {
@@ -449,7 +461,7 @@ describe("API", () => {
             ],
         ],
     ])("should keep form controls inside their button: %s", (html, events) => {
-        expect(tagEvents(html)).toEqual(events);
+        expect(tagEvents(html)).toStrictEqual(events);
     });
 
     it.each(["colgroup", "tbody", "tr"])(

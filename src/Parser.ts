@@ -412,6 +412,7 @@ export class Parser implements Callbacks {
         return name;
     }
 
+    // oxlint-disable-next-line complexity -- One check per rule of the HTML standard on what a start tag closes or ignores.
     private emitOpenTag(name: string): void {
         this.openTagStart = this.startIndex;
         this.tagname = name;
@@ -772,6 +773,12 @@ export class Parser implements Callbacks {
      */
     onattribend(quote: QuoteType, endIndex: number): void {
         this.endIndex = endIndex;
+
+        // An empty tag name marks a nested form ignored by emitOpenTag.
+        if (this.tagname === "") {
+            this.attribvalue = "";
+            return;
+        }
 
         this.cbs.onattribute?.(
             this.attribname,
