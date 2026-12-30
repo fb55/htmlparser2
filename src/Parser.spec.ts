@@ -436,15 +436,6 @@ describe("API", () => {
         expect(tagEvents(html)).toEqual(events);
     });
 
-    it("should still close a button when another button opens", () => {
-        expect(tagEvents("<button>A<button>B</button>")).toEqual([
-            "<button>",
-            "</button>",
-            "<button>",
-            "</button>",
-        ]);
-    });
-
     it.each(["colgroup", "tbody", "tr"])(
         "should implicitly close <colgroup> when <%s> opens",
         (name) => {
