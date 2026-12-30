@@ -1,15 +1,15 @@
-import { Parser, type ParserOptions } from "./Parser.js";
-
-export type { Handler, ParserOptions } from "./Parser.js";
-export { Parser } from "./Parser.js";
-
-// oxlint-disable-next-line import/first -- It stands next to the exports that belong to it.
 import {
     type Document,
     DomHandler,
     type DomHandlerOptions,
     type Element,
 } from "domhandler";
+import { type Feed, getFeed } from "domutils";
+
+import { Parser, type ParserOptions } from "./Parser.js";
+
+export type { Handler, ParserOptions } from "./Parser.js";
+export { Parser } from "./Parser.js";
 
 export {
     DomHandler,
@@ -68,9 +68,6 @@ export {
     default as Tokenizer,
     QuoteType,
 } from "./Tokenizer.js";
-
-// oxlint-disable-next-line import/first -- It stands next to the exports that belong to it.
-import { type Feed, getFeed } from "domutils";
 
 export { type Feed, getFeed } from "domutils";
 
