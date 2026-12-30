@@ -42,7 +42,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["h6", headingTags],
     ["select", formTags],
     ["input", formTags],
-    ["button", formTags],
+    ["button", new Set(["button"])],
     ["datalist", formTags],
     ["textarea", formTags],
     ["option", new Set(["option"])],
