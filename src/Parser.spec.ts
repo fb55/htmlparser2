@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Parser, Tokenizer } from "./index.js";
-import type { Handler } from "./Parser.js";
+import type { Handler, ParserOptions } from "./Parser.js";
 
 const arrayIndex = /^\d+$/;
 
@@ -53,6 +53,18 @@ function recordEvents(events: string[]): Partial<Handler> {
             events.push("end");
         },
     };
+}
+
+function getDoctypeEvents(data: string, options?: ParserOptions): string[] {
+    const events: string[] = [];
+    new Parser(
+        {
+            onprocessinginstruction: (_name, value) => events.push(value),
+            ontext: (value) => events.push(value),
+        },
+        options,
+    ).end(data);
+    return events;
 }
 
 describe("API", () => {
@@ -267,6 +279,63 @@ describe("API", () => {
             ]);
         },
     );
+
+    it("should end an XML doctype after its internal subset (#117)", () => {
+        const doctypes = [
+            '!DOCTYPE a [<!ENTITY b "c"><!ELEMENT a (#PCDATA)>]',
+            '!DOCTYPE a SYSTEM "a.dtd" [\n<!ENTITY b "c">\n] ',
+            // `]` and `>` in literals, comments and processing instructions
+            `!DOCTYPE a [<!ENTITY b "]>'<b/>"><!ENTITY c ']>"'>]`,
+            "!DOCTYPE a [<!-- isn't -> ]> <b/> ---><!ENTITY b 'c'>]",
+            `!DOCTYPE a [<?b isn't > ]> <b/> ??><!ENTITY b "c">]`,
+            "!DOCTYPE a []",
+            "!DOCTYPE a",
+        ];
+
+        for (const doctype of doctypes) {
+            const xml = `<${doctype}><a/>`;
+
+            for (let split = 0; split <= xml.length; split++) {
+                const events: unknown[] = [];
+                const p = new Parser(
+                    {
+                        onprocessinginstruction(name, data) {
+                            events.push([name, data, p.startIndex, p.endIndex]);
+                        },
+                        onopentag: (name) => events.push(name),
+                        ontext: (data) => events.push(data),
+                    },
+                    { xmlMode: true },
+                );
+                p.write(xml.slice(0, split));
+                p.write(xml.slice(split));
+                p.end();
+
+                expect(events).toEqual([
+                    ["!DOCTYPE", doctype, 0, doctype.length + 1],
+                    "a",
+                ]);
+            }
+        }
+    });
+
+    it("should only read an internal subset in an XML doctype", () => {
+        // An HTML doctype ends at the first `>`.
+        expect(getDoctypeEvents('<!DOCTYPE a [<!ENTITY b "c">x')).toEqual([
+            '!DOCTYPE a [<!ENTITY b "c"',
+            "x",
+        ]);
+        expect(getDoctypeEvents("<!D><!ENTITY [>x", { xmlMode: true })).toEqual(
+            ["!D", "!ENTITY [", "x"],
+        );
+        // An unfinished doctype is dropped, like other unfinished markup.
+        expect(
+            getDoctypeEvents('<!DOCTYPE a [<!ENTITY b "c">', { xmlMode: true }),
+        ).toEqual([]);
+        expect(getDoctypeEvents("<!DOCTYPE a []", { xmlMode: true })).toEqual(
+            [],
+        );
+    });
 
     it("should not include the closing `?` in processing instruction names", () => {
         const onprocessinginstruction = vi.fn();

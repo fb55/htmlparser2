@@ -28,6 +28,7 @@ const enum CharCodes {
     UpperZ = 0x5a, // "Z"
     LowerZ = 0x7a, // "z"
     OpeningSquareBracket = 0x5b, // "["
+    ClosingSquareBracket = 0x5d, // "]"
 }
 
 /** All the states the tokenizer can be in. */
@@ -52,6 +53,8 @@ const enum State {
     // Declarations
     BeforeDeclaration, // !
     InDeclaration,
+    InXMLDoctype,
+    InInternalSubset, // [ of an XML doctype
 
     // Processing instructions
     InProcessingInstruction, // ?
@@ -144,6 +147,12 @@ const Sequences = {
     CdataEnd: encoder.encode("]]>"),
     CommentEnd: encoder.encode("--!>"),
     Doctype: encoder.encode("doctype"),
+    // Used to skip the internal subset of an XML doctype.
+    DoubleQuote: encoder.encode('"'),
+    SingleQuote: encoder.encode("'"),
+    XmlCommentStart: encoder.encode("<!--"),
+    XmlCommentEnd: encoder.encode("-->"),
+    InstructionEnd: encoder.encode("?>"),
     IframeEnd: encoder.encode("</iframe"),
     NoembedEnd: encoder.encode("</noembed"),
     NoframesEnd: encoder.encode("</noframes"),
@@ -762,15 +771,15 @@ export default class Tokenizer {
         if (c === CharCodes.OpeningSquareBracket) {
             this.state = State.CDATASequence;
             this.sequenceIndex = 0;
+        } else if ((c | 0x20) === Sequences.Doctype[0]) {
+            this.state = State.DeclarationSequence;
+            this.currentSequence = Sequences.Doctype;
+            this.sequenceIndex = 1;
         } else if (this.xmlMode) {
             this.state =
                 c === CharCodes.Dash
                     ? State.BeforeComment
                     : State.InDeclaration;
-        } else if ((c | 0x20) === Sequences.Doctype[0]) {
-            this.state = State.DeclarationSequence;
-            this.currentSequence = Sequences.Doctype;
-            this.sequenceIndex = 1;
         } else if (c === CharCodes.Gt) {
             this.cbs.oncomment(this.sectionStart, this.index, 0);
             this.state = State.Text;
@@ -786,15 +795,24 @@ export default class Tokenizer {
      *
      * A full `doctype` match stays on the declaration path; any other name falls
      * back to an HTML bogus comment, which matches browser behavior for
-     * non-doctype `<!...>` constructs.
+     * non-doctype `<!...>` constructs. In XML mode, any other name is a regular
+     * declaration.
      * @param c Current character code point.
      */
     private stateDeclarationSequence(c: number): void {
         if (this.sequenceIndex === this.currentSequence.length) {
-            this.state = State.InDeclaration;
-            this.stateInDeclaration(c);
+            if (this.xmlMode) {
+                this.state = State.InXMLDoctype;
+                this.stateInXMLDoctype(c);
+            } else {
+                this.state = State.InDeclaration;
+                this.stateInDeclaration(c);
+            }
         } else if ((c | 0x20) === this.currentSequence[this.sequenceIndex]) {
             this.sequenceIndex += 1;
+        } else if (this.xmlMode) {
+            this.state = State.InDeclaration;
+            this.stateInDeclaration(c);
         } else if (c === CharCodes.Gt) {
             this.cbs.oncomment(this.sectionStart, this.index, 0);
             this.state = State.Text;
@@ -811,6 +829,68 @@ export default class Tokenizer {
         this.cbs.ondeclaration(this.sectionStart, this.index);
         this.state = State.Text;
         this.sectionStart = this.index + 1;
+    }
+    private stateInXMLDoctype(c: number): void {
+        if (c === CharCodes.OpeningSquareBracket) {
+            this.state = State.InInternalSubset;
+            this.currentSequence = Sequences.Empty;
+            this.sequenceIndex = 0;
+        } else if (c === CharCodes.Gt) {
+            this.stateInDeclaration(c);
+        }
+    }
+    /**
+     * Skip the declarations between `[` and `]` in an XML doctype.
+     *
+     * Literals, comments and processing instructions can contain a `]`. While
+     * inside of one, `currentSequence` is what ends it. Otherwise,
+     * `sequenceIndex` counts the matched characters of `<!--`.
+     * @param c Current character code point.
+     */
+    private stateInInternalSubset(c: number): void {
+        if (this.currentSequence !== Sequences.Empty) {
+            if (c === this.currentSequence[this.sequenceIndex]) {
+                if (++this.sequenceIndex === this.currentSequence.length) {
+                    this.currentSequence = Sequences.Empty;
+                    this.sequenceIndex = 0;
+                }
+            } else if (c !== this.currentSequence[this.sequenceIndex - 1]) {
+                this.sequenceIndex = 0;
+            }
+            return;
+        }
+
+        const { sequenceIndex } = this;
+        this.sequenceIndex = 0;
+
+        switch (c) {
+            case CharCodes.ClosingSquareBracket: {
+                this.state = State.InXMLDoctype;
+                break;
+            }
+            case CharCodes.DoubleQuote: {
+                this.currentSequence = Sequences.DoubleQuote;
+                break;
+            }
+            case CharCodes.SingleQuote: {
+                this.currentSequence = Sequences.SingleQuote;
+                break;
+            }
+            default: {
+                if (c === CharCodes.Questionmark && sequenceIndex === 1) {
+                    this.currentSequence = Sequences.InstructionEnd;
+                } else if (c !== Sequences.XmlCommentStart[sequenceIndex]) {
+                    this.sequenceIndex = Number(c === CharCodes.Lt);
+                } else if (
+                    sequenceIndex ===
+                    Sequences.XmlCommentStart.length - 1
+                ) {
+                    this.currentSequence = Sequences.XmlCommentEnd;
+                } else {
+                    this.sequenceIndex = sequenceIndex + 1;
+                }
+            }
+        }
     }
     /**
      * XML processing instructions (`<?...?>`).
@@ -1027,6 +1107,14 @@ export default class Tokenizer {
                     this.stateInDeclaration(c);
                     break;
                 }
+                case State.InXMLDoctype: {
+                    this.stateInXMLDoctype(c);
+                    break;
+                }
+                case State.InInternalSubset: {
+                    this.stateInInternalSubset(c);
+                    break;
+                }
                 case State.BeforeDeclaration: {
                     this.stateBeforeDeclaration(c);
                     break;
@@ -1097,7 +1185,9 @@ export default class Tokenizer {
                 case State.BeforeComment:
                 case State.CDATASequence:
                 case State.DeclarationSequence:
-                case State.InDeclaration: {
+                case State.InDeclaration:
+                case State.InXMLDoctype:
+                case State.InInternalSubset: {
                     // Unfinished markup is ignored, like an unfinished tag.
                     return true;
                 }
