@@ -675,6 +675,7 @@ describe("API", () => {
             "<ruby><rtc><rt></rt><rp></rp><rt></rt></rtc><rb></rb></ruby>",
         ],
         // `<rb>` and `<rtc>` need a `<ruby>` as the parent, `<rt>` and `<rp>` don't.
+        ["<rb><rt>", "<rb><rt></rt></rb>"],
         ["<rtc><rt><rb>", "<rtc><rt><rb></rb></rt></rtc>"],
         [
             "<ruby><object><rb><rt>",
