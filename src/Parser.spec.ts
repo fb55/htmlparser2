@@ -502,6 +502,34 @@ describe("API", () => {
         },
     );
 
+    it.each([
+        [
+            "<table><tr><th><p>a<td>b</table>",
+            "<table><tr><th><p></p></th><td></td></tr></table>",
+        ],
+        [
+            "<table><tr><td><p>a<th>b</table>",
+            "<table><tr><td><p></p></td><th></th></tr></table>",
+        ],
+        [
+            "<table><tr><td><p>a<tr></table>",
+            "<table><tr><td><p></p></td></tr><tr></tr></table>",
+        ],
+        [
+            "<table><tbody><tr><td><p>a<tbody></table>",
+            "<table><tbody><tr><td><p></p></td></tr></tbody><tbody></tbody></table>",
+        ],
+        // The `<p>` around a nested table stays open.
+        [
+            "<table><tr><td><p><object><table><tr><td><p>a<td></table></object></table>",
+            "<table><tr><td><p><object><table><tr><td><p></p></td><td></td></tr></table></object></p></td></tr></table>",
+        ],
+        // Outside a cell, table tags leave a `<p>` alone.
+        ["<div><p>a<td>b</div>", "<div><p><td></td></p></div>"],
+    ])("should close a <p> only in the current cell: %s", (html, tags) => {
+        expect(tagEvents(html).join("")).toBe(tags);
+    });
+
     it("should implicitly close table sections when another section opens", () => {
         const onopentagname = vi.fn();
         const onclosetag = vi.fn();
