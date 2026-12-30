@@ -1007,8 +1007,9 @@ export class Parser implements Callbacks {
      * Called from a callback, parsing goes on once that callback has returned.
      */
     resume(): void {
-        this.tokenizer.running = true;
-        this.parseQueued(true);
+        // In a callback, the call that is parsing goes on.
+        if (this.parsing) this.tokenizer.running = true;
+        else this.parseQueued(true);
     }
 
     /**
