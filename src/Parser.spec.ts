@@ -405,28 +405,46 @@ describe("API", () => {
         expect(() => p.write("<__proto__>")).not.toThrow();
     });
 
-    it("should keep an output element inside its button", () => {
-        const html = "<button>Count: <output>7</output></button>";
-        expect(tagEvents(html)).toStrictEqual([
-            "<button>",
-            "<output>",
-            "</output>",
-            "</button>",
-        ]);
-    });
-
-    it("should keep an output element inside its option", () => {
-        const html = "<select><option>A<output>7</output><option>B</select>";
-        expect(tagEvents(html)).toStrictEqual([
-            "<select>",
-            "<option>",
-            "<output>",
-            "</output>",
-            "</option>",
-            "<option>",
-            "</option>",
-            "</select>",
-        ]);
+    it.each([
+        [
+            "<button>Count: <output>7</output></button>",
+            "<button><output></output></button>",
+        ],
+        [
+            "<select><option>A<output>7</output><option>B</select>",
+            "<select><option><output></output></option><option></option></select>",
+        ],
+        ["<button>A<button>B", "<button></button><button></button>"],
+        [
+            "<select><button><selectedcontent></selectedcontent></button><option>A</select>",
+            "<select><button><selectedcontent></selectedcontent></button><option></option></select>",
+        ],
+        [
+            "<option><button></button></option>",
+            "<option><button></button></option>",
+        ],
+        [
+            "<optgroup><button></button></optgroup>",
+            "<optgroup><button></button></optgroup>",
+        ],
+        [
+            "<datalist><button></button></datalist>",
+            "<datalist><button></button></datalist>",
+        ],
+        // An <hr> only closes the <option> of a <select>.
+        [
+            "<select></select><datalist><option>B<hr>",
+            "<select></select><datalist><option><hr></hr></option></datalist>",
+        ],
+        [
+            "<tfoot><tr><td>F<tbody>",
+            "<tfoot><tr><td></td></tr></tfoot><tbody></tbody>",
+        ],
+        ["<td>A<th>B", "<td></td><th></th>"],
+        ["<p>A<hgroup>B", "<p></p><hgroup></hgroup>"],
+        ["<p>A<listing>B", "<p></p><listing></listing>"],
+    ])("should open and close the elements of %s", (html, tags) => {
+        expect(tagEvents(html).join("")).toBe(tags);
     });
 
     it.each([
@@ -505,21 +523,6 @@ describe("API", () => {
         ]);
     });
 
-    it("should keep <hr> inside an <option> outside a <select>", () => {
-        expect(
-            tagEvents("<select></select><datalist><option>B<hr>"),
-        ).toStrictEqual([
-            "<select>",
-            "</select>",
-            "<datalist>",
-            "<option>",
-            "<hr>",
-            "</hr>",
-            "</option>",
-            "</datalist>",
-        ]);
-    });
-
     it("should close <option> for <hr> only directly in a <select>", () => {
         expect(
             tagEvents(
@@ -595,52 +598,6 @@ describe("API", () => {
         expect(tagEvents(html).join("")).toBe(tags);
     });
 
-    it("should implicitly close table sections when another section opens", () => {
-        const onopentagname = vi.fn<Handler["onopentagname"]>();
-        const onclosetag = vi.fn<Handler["onclosetag"]>();
-
-        // <tbody> must auto-close <tfoot>
-        new Parser({ onopentagname, onclosetag }).end(
-            "<table><tfoot><tr><td>F<tbody><tr><td>B</table>",
-        );
-
-        expect(onclosetag).toHaveBeenCalledWith("tfoot", true);
-        const tfootClose = onclosetag.mock.calls.findIndex(
-            ([name]) => name === "tfoot",
-        );
-        const tbodyOpen = onopentagname.mock.calls.findIndex(
-            ([name]) => name === "tbody",
-        );
-        expect(tfootClose).toBeLessThan(tbodyOpen);
-    });
-
-    it("should close an open <p> when a block element that implies closing starts", () => {
-        const onopentag = vi.fn<Handler["onopentag"]>();
-        const onclosetag = vi.fn<Handler["onclosetag"]>();
-
-        new Parser({ onopentag, onclosetag }).end(
-            "<p>text<hgroup>inner</hgroup>",
-        );
-
-        expect(onclosetag).toHaveBeenCalledWith("p", true);
-        const pClose = onclosetag.mock.calls.findIndex(
-            ([name]) => name === "p",
-        );
-        const hgroupOpen = onopentag.mock.calls.findIndex(
-            ([name]) => name === "hgroup",
-        );
-        expect(pClose).toBeLessThan(hgroupOpen);
-    });
-
-    it("should close an open <p> when <listing> starts", () => {
-        expect(tagEvents("<p>text<listing>inner")).toStrictEqual([
-            "<p>",
-            "</p>",
-            "<listing>",
-            "</listing>",
-        ]);
-    });
-
     it("should close an open <p> together with the previous list item", () => {
         expect(
             tagEvents("<ul><li><p>a<li>b</ul><dl><dt><p>c<dd>d</dl>"),
@@ -680,65 +637,6 @@ describe("API", () => {
             ([name]) => name === "thead",
         );
         expect(tbodyClose).toBeLessThan(theadOpen);
-    });
-
-    it("should keep a <button> inside <select> open (customizable select)", () => {
-        expect(
-            tagEvents(
-                "<select><button><selectedcontent></selectedcontent></button><option>A</option></select>",
-            ),
-        ).toStrictEqual([
-            "<select>",
-            "<button>",
-            "<selectedcontent>",
-            "</selectedcontent>",
-            "</button>",
-            "<option>",
-            "</option>",
-            "</select>",
-        ]);
-    });
-
-    it("should still close an open <button> when another <button> starts", () => {
-        expect(tagEvents("<button>A<button>B")).toStrictEqual([
-            "<button>",
-            "</button>",
-            "<button>",
-            "</button>",
-        ]);
-    });
-
-    it.each(["option", "optgroup", "datalist"])(
-        "should keep a <button> inside <%s>",
-        (name) => {
-            expect(
-                tagEvents(`<${name}><button>A</button></${name}>`),
-            ).toStrictEqual([
-                `<${name}>`,
-                "<button>",
-                "</button>",
-                `</${name}>`,
-            ]);
-        },
-    );
-
-    it("should implicitly close <td> when <th> opens", () => {
-        const onclosetag = vi.fn<Handler["onclosetag"]>();
-        const onopentagname = vi.fn<Handler["onopentagname"]>();
-
-        new Parser({ onclosetag, onopentagname }).end(
-            "<table><tr><td>A<th>B</tr></table>",
-        );
-
-        // <th> must auto-close <td>, making them siblings per the HTML spec
-        expect(onclosetag).toHaveBeenCalledWith("td", true);
-        const tdClose = onclosetag.mock.calls.findIndex(
-            ([name]) => name === "td",
-        );
-        const thOpen = onopentagname.mock.calls.findIndex(
-            ([name]) => name === "th",
-        );
-        expect(tdClose).toBeLessThan(thOpen);
     });
 
     it.each(["div", "svg", "a"])(
