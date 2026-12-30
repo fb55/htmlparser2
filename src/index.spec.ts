@@ -1,5 +1,6 @@
 import { Element } from "domhandler";
 import { describe, expect, it } from "vitest";
+
 import {
     createDocumentStream,
     DefaultHandler,
@@ -10,8 +11,7 @@ import {
 
 // Add an `attributes` prop to the Element for now, to make it possible for Jest to render DOM nodes.
 Object.defineProperty(Element.prototype, "attributes", {
-    get() {
-        // eslint-disable-next-line unicorn/no-this-outside-of-class -- This prototype getter uses the receiving Element instance.
+    get(this: Element) {
         return Object.entries(this.attribs).map(([name, value]) => ({
             name,
             value,
@@ -52,7 +52,7 @@ describe("Index", () => {
 
     describe("API", () => {
         it("should export the appropriate APIs", () => {
-            expect(DomHandler).toEqual(DefaultHandler);
+            expect(DomHandler).toStrictEqual(DefaultHandler);
         });
     });
 });
