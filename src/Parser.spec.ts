@@ -722,6 +722,15 @@ describe("API", () => {
         expect([parser.startIndex, parser.endIndex]).toStrictEqual([516, 515]);
     });
 
+    it("should keep only the last chunk of text without an `ontext` callback", () => {
+        const parser = new Parser({});
+        const { buffers } = parser as unknown as Record<string, string[]>;
+
+        // The tokenizer reports `</sx` once it knows that this isn't an end tag.
+        for (const chunk of ["<script>a<", "/s", "x"]) parser.write(chunk);
+        expect(buffers).toStrictEqual(["x"]);
+    });
+
     it("should accept empty text at the end of input", () => {
         const ontext = vi.fn();
         const onend = vi.fn();
