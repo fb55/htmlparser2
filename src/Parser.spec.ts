@@ -290,6 +290,9 @@ describe("API", () => {
         // HTML ignores the slash
         ['encoding="text/html"', "<plus><ci>x</ci></plus>"],
         ["Encoding=Application/XHTML+XML", "<plus><ci>x</ci></plus>"],
+        // Only the first one counts
+        ["encoding=a encoding=text/html", "<plus></plus><ci>x</ci>"],
+        ["encoding=text/html encoding=a", "<plus><ci>x</ci></plus>"],
     ])(
         "should parse the content of <annotation-xml %s> as %s",
         (attribute, expected) => {
@@ -314,6 +317,25 @@ describe("API", () => {
             );
         },
     );
+
+    it.each([
+        // The tag itself is a MathML element, so the slash closes it
+        '<math><annotation-xml encoding="text/html"/><ci/>x</math>',
+        // Not an integration point in SVG
+        '<svg><annotation-xml encoding="text/html"><ci/>x</annotation-xml></svg>',
+    ])("should close <ci/> in %s", (html) => {
+        const events: string[] = [];
+        new Parser({
+            ontext: (data) => events.push(data),
+            onclosetag: (name) => events.push(name),
+        }).end(html);
+
+        expect(events.filter((event) => event !== "annotation-xml")).toEqual([
+            "ci",
+            "x",
+            html.slice(1, 5).replace(/\W/g, ""),
+        ]);
+    });
 
     it("should preserve declaration casing when lowerCaseTags is disabled", () => {
         const onprocessinginstruction = vi.fn();
