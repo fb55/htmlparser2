@@ -737,12 +737,14 @@ describe("API", () => {
 
         for (const handler of [{ ontext, onend }, { onend }]) {
             const parser = new Parser(handler);
+            // Nothing is written yet.
+            parser.ontext(0, 0);
             parser.write("abc");
             parser.ontext(3, 3);
             parser.end();
         }
 
-        expect(ontext.mock.calls).toStrictEqual([["abc"], [""]]);
+        expect(ontext.mock.calls).toStrictEqual([[""], ["abc"], [""]]);
         expect(onend).toHaveBeenCalledTimes(2);
     });
 

@@ -605,8 +605,8 @@ export class Parser implements Callbacks {
         this.endIndex = endIndex - 1;
         if (this.cbs.ontext) {
             this.cbs.ontext(this.getSlice(start, endIndex));
-        } else {
-            // Keep only the chunk with the last character.
+        } else if (start !== endIndex) {
+            // Keep only the chunk with the last character; empty text has none.
             this.releaseBuffers(this.endIndex);
         }
         this.startIndex = endIndex;
