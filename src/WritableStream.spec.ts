@@ -3,7 +3,7 @@ import * as fs from "node:fs/promises";
 import { finished } from "node:stream/promises";
 import { describe, expect, it, vi } from "vitest";
 import * as helper from "./__fixtures__/testHelper.js";
-import type { Handler, ParserOptions } from "./Parser.js";
+import type { Handler, Parser, ParserOptions } from "./Parser.js";
 import { WritableStream } from "./WritableStream.js";
 
 describe("WritableStream", () => {
@@ -41,6 +41,24 @@ describe("WritableStream", () => {
                 "\u{FEFF}a\u{FEFF}",
             );
         }
+    });
+
+    it("should count positions from after the BOM", () => {
+        const positions: unknown[] = [];
+        let parser: Parser | undefined;
+        const stream = new WritableStream({
+            onparserinit(instance) {
+                parser = instance;
+            },
+            onopentag() {
+                positions.push([parser?.startIndex, parser?.endIndex]);
+            },
+        });
+        stream.end(Buffer.from("\u{FEFF}<a><b>"));
+        expect(positions).toEqual([
+            [0, 2],
+            [3, 5],
+        ]);
     });
 
     it("should preserve a BOM when strings precede the first bytes", () => {
