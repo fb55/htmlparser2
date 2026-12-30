@@ -286,8 +286,11 @@ describe("API", () => {
             '!DOCTYPE a SYSTEM "a.dtd" [\n<!ENTITY b "c">\n] ',
             // `]` and `>` in literals, comments and processing instructions
             `!DOCTYPE a [<!ENTITY b "]>'<b/>"><!ENTITY c ']>"'>]`,
-            "!DOCTYPE a [<!-- isn't -> ]> <b/> ---><!ENTITY b 'c'>]",
+            "!DOCTYPE a [<!-- isn't -> ]> <b/> --><!ENTITY b 'c'>]",
             `!DOCTYPE a [<?b isn't > ]> <b/> ??><!ENTITY b "c">]`,
+            // `[` in a quoted identifier
+            '!DOCTYPE a SYSTEM "a[.dtd"',
+            `!DOCTYPE a PUBLIC '["' "a[.dtd" [<!ENTITY b "c">]`,
             "!DOCTYPE a []",
             "!DOCTYPE a",
         ];
@@ -327,6 +330,10 @@ describe("API", () => {
         ]);
         expect(getDoctypeEvents("<!D><!ENTITY [>x", { xmlMode: true })).toEqual(
             ["!D", "!ENTITY [", "x"],
+        );
+        // A missing quote does not hide the rest.
+        expect(getDoctypeEvents('<!DOCTYPE a "[>x', { xmlMode: true })).toEqual(
+            ['!DOCTYPE a "[', "x"],
         );
         // An unfinished doctype is dropped, like other unfinished markup.
         expect(

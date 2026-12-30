@@ -803,6 +803,7 @@ export default class Tokenizer {
         if (this.sequenceIndex === this.currentSequence.length) {
             if (this.xmlMode) {
                 this.state = State.InXMLDoctype;
+                this.currentSequence = Sequences.Empty;
                 this.stateInXMLDoctype(c);
             } else {
                 this.state = State.InDeclaration;
@@ -830,13 +831,40 @@ export default class Tokenizer {
         this.state = State.Text;
         this.sectionStart = this.index + 1;
     }
+    /**
+     * The part of an XML doctype outside of its internal subset.
+     *
+     * A `[` in a quoted identifier does not start the subset. `currentSequence`
+     * is the closing quote while inside of one. A `>` always ends the doctype,
+     * so a missing quote does not hide the rest of the document.
+     * @param c Current character code point.
+     */
     private stateInXMLDoctype(c: number): void {
-        if (c === CharCodes.OpeningSquareBracket) {
-            this.state = State.InInternalSubset;
-            this.currentSequence = Sequences.Empty;
-            this.sequenceIndex = 0;
-        } else if (c === CharCodes.Gt) {
-            this.stateInDeclaration(c);
+        if (this.currentSequence !== Sequences.Empty && c !== CharCodes.Gt) {
+            if (c === this.currentSequence[0]) {
+                this.currentSequence = Sequences.Empty;
+            }
+            return;
+        }
+
+        switch (c) {
+            case CharCodes.Gt: {
+                this.stateInDeclaration(c);
+                break;
+            }
+            case CharCodes.DoubleQuote: {
+                this.currentSequence = Sequences.DoubleQuote;
+                break;
+            }
+            case CharCodes.SingleQuote: {
+                this.currentSequence = Sequences.SingleQuote;
+                break;
+            }
+            case CharCodes.OpeningSquareBracket: {
+                this.state = State.InInternalSubset;
+                this.sequenceIndex = 0;
+                break;
+            }
         }
     }
     /**
