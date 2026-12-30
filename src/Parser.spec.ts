@@ -222,6 +222,26 @@ describe("API", () => {
         expect(onclosetag.mock.calls).toEqual([["b", true]]);
     });
 
+    it("should keep HTML-only comment endings inside XML comments", () => {
+        const comments: string[] = [];
+        const texts: string[] = [];
+
+        new Parser(
+            {
+                oncomment(data) {
+                    comments.push(data);
+                },
+                ontext(data) {
+                    texts.push(data);
+                },
+            },
+            { xmlMode: true },
+        ).end("<!--a--!>b-->c");
+
+        expect(comments).toStrictEqual(["a--!>b"]);
+        expect(texts).toStrictEqual(["c"]);
+    });
+
     it("should preserve declaration names outside of HTML mode", () => {
         const onprocessinginstruction = vi.fn();
 
