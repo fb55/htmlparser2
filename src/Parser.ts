@@ -394,21 +394,27 @@ export class Parser implements Callbacks {
     }
 
     /**
-     * Find the innermost open element on `stack` with the given name at or
-     * above `minIndex`, or `-1` if none is open in that range.
+     * Find the innermost open element on `stack` named `name` or, if given,
+     * `alternative`, in a single backward pass.
      * @param name Tag name to look for.
-     * @param minIndex Lowest stack index to inspect.
+     * @param alternative Another spelling of the name that also matches.
      * @returns Stack index of the matching element, or `-1`.
      */
-    private findOpenTag(name: string, minIndex = 0): number {
-        if (this.openCounts && !this.openCounts.has(name)) {
-            return -1;
+    private findOpenTag(name: string, alternative?: string): number {
+        const hasName = !this.openCounts || this.openCounts.has(name);
+        const hasAlternative =
+            alternative !== undefined &&
+            (!this.openCounts || this.openCounts.has(alternative));
+
+        if (!hasAlternative) {
+            return hasName ? this.stack.lastIndexOf(name) : -1;
         }
-        if (minIndex === 0) {
-            return this.stack.lastIndexOf(name);
+        if (!hasName) {
+            return this.stack.lastIndexOf(alternative);
         }
-        for (let index = this.stack.length - 1; index >= minIndex; index--) {
-            if (this.stack[index] === name) {
+        for (let index = this.stack.length - 1; index >= 0; index--) {
+            const open = this.stack[index];
+            if (open === name || open === alternative) {
                 return index;
             }
         }
@@ -697,18 +703,15 @@ export class Parser implements Callbacks {
             : this.getSlice(start, endIndex);
 
         if (!this.isVoidElement(name)) {
-            let pos = this.findOpenTag(name);
-            if (
+            // Inside a foreign context, an SVG element is open under its
+            // adjusted name, so `</clippath>` may also close `clipPath`.
+            const adjusted =
                 this.lowerCaseTagNames &&
                 this.htmlMode &&
-                this.foreignContext.length > 1 &&
-                pos < this.stack.length - 1
-            ) {
-                const adjusted = svgTagNameAdjustments.get(name);
-                if (adjusted !== undefined) {
-                    pos = Math.max(pos, this.findOpenTag(adjusted, pos + 1));
-                }
-            }
+                this.foreignContext.length > 1
+                    ? svgTagNameAdjustments.get(name)
+                    : undefined;
+            const pos = this.findOpenTag(name, adjusted);
             if (pos !== -1) {
                 // A callback may have reset the stack.
                 while (this.stack.length > pos + 1) {
