@@ -765,14 +765,164 @@ describe("API", () => {
     });
 
     it.each([
+        [
+            "<svg><foreignObject><foreignObject>hi</foreignObject>after</foreignObject></svg>",
+            [
+                "opentagname svg",
+                "opentag svg {}",
+                "opentagname foreignObject",
+                "opentag foreignObject {}",
+                "opentagname foreignobject",
+                "opentag foreignobject {}",
+                "text hi",
+                "closetag foreignobject false",
+                "text after",
+                "closetag foreignObject false",
+                "closetag svg false",
+                "end",
+            ],
+        ],
+        [
+            "<svg><clipPath><foreignObject><clipPath>hi</clipPath>after</foreignObject></clipPath></svg>",
+            [
+                "opentagname svg",
+                "opentag svg {}",
+                "opentagname clipPath",
+                "opentag clipPath {}",
+                "opentagname foreignObject",
+                "opentag foreignObject {}",
+                "opentagname clippath",
+                "opentag clippath {}",
+                "text hi",
+                "closetag clippath false",
+                "text after",
+                "closetag foreignObject false",
+                "closetag clipPath false",
+                "closetag svg false",
+                "end",
+            ],
+        ],
+        [
+            "<svg><textPath><desc><textPath>hi</textPath></desc></textPath></svg>",
+            [
+                "opentagname svg",
+                "opentag svg {}",
+                "opentagname textPath",
+                "opentag textPath {}",
+                "opentagname desc",
+                "opentag desc {}",
+                "opentagname textpath",
+                "opentag textpath {}",
+                "text hi",
+                "closetag textpath false",
+                "closetag desc false",
+                "closetag textPath false",
+                "closetag svg false",
+                "end",
+            ],
+        ],
+        [
+            "<svg><linearGradient><title><linearGradient>hi</linearGradient></title></linearGradient></svg>",
+            [
+                "opentagname svg",
+                "opentag svg {}",
+                "opentagname linearGradient",
+                "opentag linearGradient {}",
+                "opentagname title",
+                "opentag title {}",
+                "opentagname lineargradient",
+                "opentag lineargradient {}",
+                "text hi",
+                "closetag lineargradient false",
+                "closetag title false",
+                "closetag linearGradient false",
+                "closetag svg false",
+                "end",
+            ],
+        ],
+        [
+            "<svg><foreignObject><math><foreignObject><script><b>x</b></script></foreignObject></math></foreignObject></svg>",
+            [
+                "opentagname svg",
+                "opentag svg {}",
+                "opentagname foreignObject",
+                "opentag foreignObject {}",
+                "opentagname math",
+                "opentag math {}",
+                "opentagname foreignobject",
+                "opentag foreignobject {}",
+                "opentagname script",
+                "opentag script {}",
+                "opentagname b",
+                "opentag b {}",
+                "text x",
+                "closetag b false",
+                "closetag script false",
+                "closetag foreignobject false",
+                "closetag math false",
+                "closetag foreignObject false",
+                "closetag svg false",
+                "end",
+            ],
+        ],
+        [
+            "<clippath><svg>hi</clippath>after",
+            [
+                "opentagname clippath",
+                "opentag clippath {}",
+                "opentagname svg",
+                "opentag svg {}",
+                "text hi",
+                "closetag svg true",
+                "closetag clippath false",
+                "text after",
+                "end",
+            ],
+        ],
+        [
+            "<clippath><svg><clipPath>a</clipPath>b</svg></clippath>",
+            [
+                "opentagname clippath",
+                "opentag clippath {}",
+                "opentagname svg",
+                "opentag svg {}",
+                "opentagname clipPath",
+                "opentag clipPath {}",
+                "text a",
+                "closetag clipPath false",
+                "text b",
+                "closetag svg false",
+                "closetag clippath false",
+                "end",
+            ],
+        ],
+    ])(
+        "should only adjust SVG tag case on start tags in SVG context: %s",
+        (html, expected) => {
+            const events: string[] = [];
+            new Parser(recordEvents(events)).end(html);
+            expect(events).toStrictEqual(expected);
+        },
+    );
+
+    it.each([
         ["end tags nobody opened", "<div>", "</span>"],
         ["repeated form tags", "<div>", "<form>"],
         ["SVG-cased names in an integration point", "<div>", "<clippath>"],
+        ["SVG-cased end tags in an integration point", "<div>", "</clippath>"],
     ])("should do linear stack work for %s", (_, open, next) => {
         const depth = 500;
         const parser = new Parser({});
-        const prefix = next === "<clippath>" ? "<svg><foreignObject>" : "";
+        const prefix = next.includes("clippath") ? "<svg><foreignObject>" : "";
         const input = prefix + open.repeat(depth) + next.repeat(depth);
+        const reads = countArrayReads(parser, "stack", () => parser.end(input));
+        expect(reads).toBeLessThan(depth * 10);
+    });
+
+    it("should do linear stack work when closing lowercase elements inside an SVG-cased ancestor", () => {
+        const depth = 500;
+        const parser = new Parser({});
+        const input = `<svg><clipPath><foreignObject>${"<div>".repeat(depth)}${"<clippath><span></clippath>".repeat(depth)}`;
         const reads = countArrayReads(parser, "stack", () => parser.end(input));
         expect(reads).toBeLessThan(depth * 10);
     });

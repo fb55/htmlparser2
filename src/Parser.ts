@@ -361,7 +361,7 @@ export class Parser implements Callbacks {
     }
 
     /**
-     * Read a tag name from the buffer.
+     * Read an opening tag name from the buffer.
      *
      * When `lowerCaseTagNames` is enabled (the default in HTML mode), the name
      * is lowercased and may be adjusted for SVG casing or the `image` → `img`
@@ -370,7 +370,7 @@ export class Parser implements Callbacks {
      * @param endIndex End index of the tag name in the buffer.
      * @returns The name after these changes.
      */
-    private readTagName(start: number, endIndex: number): string {
+    private readOpenTagName(start: number, endIndex: number): string {
         const name = this.lowerCaseTagNames
             ? this.getSlice(start, endIndex).toLowerCase()
             : this.getSlice(start, endIndex);
@@ -386,30 +386,33 @@ export class Parser implements Callbacks {
             return svgTagNameAdjustments.get(name) ?? name;
         }
 
-        /*
-         * Closing tags for SVG elements inside HTML integration points
-         * (e.g. </foreignObject> while inside its own content) need case
-         * adjustment so the name matches what was pushed to the stack.
-         * `foreignContext.length > 1` means a foreign ancestor exists —
-         * the base [None] entry plus at least one pushed context.
-         */
-        if (this.foreignContext.length > 1) {
-            const adjusted = svgTagNameAdjustments.get(name);
-            if (
-                adjusted !== undefined &&
-                (this.openCounts
-                    ? this.openCounts.has(adjusted)
-                    : this.stack.includes(adjusted))
-            ) {
-                return adjusted;
-            }
-        }
-
         if (!this.isInForeignContext()) {
             return name === "image" ? "img" : name;
         }
 
         return name;
+    }
+
+    /**
+     * Find the innermost open element on `stack` with the given name at or
+     * above `minIndex`, or `-1` if none is open in that range.
+     * @param name Tag name to look for.
+     * @param minIndex Lowest stack index to inspect.
+     * @returns Stack index of the matching element, or `-1`.
+     */
+    private findOpenTag(name: string, minIndex = 0): number {
+        if (this.openCounts && !this.openCounts.has(name)) {
+            return -1;
+        }
+        if (minIndex === 0) {
+            return this.stack.lastIndexOf(name);
+        }
+        for (let index = this.stack.length - 1; index >= minIndex; index--) {
+            if (this.stack[index] === name) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     // oxlint-disable-next-line complexity -- One check per rule of the HTML standard on what a start tag closes or ignores.
@@ -662,7 +665,7 @@ export class Parser implements Callbacks {
      */
     onopentagname(start: number, endIndex: number): void {
         this.endIndex = endIndex;
-        this.emitOpenTag(this.readTagName(start, endIndex));
+        this.emitOpenTag(this.readOpenTagName(start, endIndex));
     }
 
     /**
@@ -689,13 +692,23 @@ export class Parser implements Callbacks {
         tagEnd: number = endIndex,
     ): void {
         this.endIndex = tagEnd;
-        const name = this.readTagName(start, endIndex);
+        const name = this.lowerCaseTagNames
+            ? this.getSlice(start, endIndex).toLowerCase()
+            : this.getSlice(start, endIndex);
 
         if (!this.isVoidElement(name)) {
-            const pos =
-                this.openCounts && !this.openCounts.has(name)
-                    ? -1
-                    : this.stack.lastIndexOf(name);
+            let pos = this.findOpenTag(name);
+            if (
+                this.lowerCaseTagNames &&
+                this.htmlMode &&
+                this.foreignContext.length > 1 &&
+                pos < this.stack.length - 1
+            ) {
+                const adjusted = svgTagNameAdjustments.get(name);
+                if (adjusted !== undefined) {
+                    pos = Math.max(pos, this.findOpenTag(adjusted, pos + 1));
+                }
+            }
             if (pos !== -1) {
                 // A callback may have reset the stack.
                 while (this.stack.length > pos + 1) {
