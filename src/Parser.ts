@@ -310,6 +310,8 @@ export class Parser implements Callbacks {
     private attribname = "";
     private attribvalue = "";
     private attribs: null | Record<string, string> = null;
+    /** The length of `stack` right after the last start tag was put on it, 0 once that tag has ended. */
+    private unfinishedDepth = 0;
     private readonly stack: string[] = [];
     /**
      * How many elements of each name `stack` holds, kept once the stack is
@@ -334,8 +336,8 @@ export class Parser implements Callbacks {
     private writeIndex = 0;
     /** Indicates whether the parser has finished running / `.end` has been called. */
     private ended = false;
-    /** Counts `reset()` calls, so a callback's reset can be detected. */
-    private resets = 0;
+    /** Whether the tokenizer is parsing, i.e. a call now comes from a callback. */
+    private parsing = false;
     /** The start index of the last event. */
     startIndex = 0;
     /** The end index of the last event. */
@@ -434,7 +436,6 @@ export class Parser implements Callbacks {
             return;
         }
 
-        const { resets } = this;
         const impliesClose =
             this.impliesCloseEnabled && openImpliesClose.get(name);
 
@@ -460,12 +461,12 @@ export class Parser implements Callbacks {
                         this.stack[this.stack.length - 3] === "select"))
             ) {
                 this.popElement(true);
-                // A callback may have reset the parser.
-                if (this.resets !== resets) return;
             }
         }
+        this.cbs.onopentagname?.(name);
         if (!this.isVoidElement(name)) {
             this.stack.push(name);
+            this.unfinishedDepth = this.stack.length;
             if (this.openCounts) {
                 this.openCounts.set(name, (this.openCounts.get(name) ?? 0) + 1);
             } else if (this.stack.length > STACK_SCAN_LIMIT) {
@@ -488,12 +489,12 @@ export class Parser implements Callbacks {
                 }
             }
         }
-        this.cbs.onopentagname?.(name);
-        if (this.cbs.onopentag && this.resets === resets) this.attribs = {};
+        if (this.cbs.onopentag) this.attribs = {};
     }
 
     private endOpenTag(isImplied: boolean): void {
         this.startIndex = this.openTagStart;
+        this.unfinishedDepth = 0;
 
         if (this.attribs) {
             this.cbs.onopentag?.(this.tagname, this.attribs, isImplied);
@@ -709,7 +710,7 @@ export class Parser implements Callbacks {
                     ? -1
                     : this.stack.lastIndexOf(name);
             if (pos !== -1) {
-                // A callback may have reset the stack.
+                // A callback may have called `reset()`.
                 while (this.stack.length > pos + 1) {
                     this.popElement(true);
                 }
@@ -909,8 +910,7 @@ export class Parser implements Callbacks {
 
     /** @internal */
     onend(): void {
-        // A trailing callback can reset or pause the parser before cleanup.
-        if (this.ended && this.tokenizer.running && this.writeIndex > 1) {
+        if (this.writeIndex > 1) {
             // Keep the current tokenizer chunk and any chunks queued for resume().
             const released = this.buffers.splice(0, this.writeIndex - 1);
             for (const chunk of released) {
@@ -919,11 +919,14 @@ export class Parser implements Callbacks {
             this.writeIndex = 1;
         }
 
+        // `onopentag` was never called for this tag.
+        if (this.stack.length === this.unfinishedDepth) this.stack.pop();
+
         if (this.cbs.onclosetag) {
             // Set the end index for all remaining tags
             this.endIndex = this.startIndex;
             for (let index = this.stack.length - 1; index >= 0; index--) {
-                // A callback may have reset the parser.
+                // A callback may have called `reset()`.
                 if (index >= this.stack.length) break;
                 this.cbs.onclosetag(this.stack[index], true);
             }
@@ -932,10 +935,14 @@ export class Parser implements Callbacks {
     }
 
     /**
-     * Resets the parser to a blank state, ready to parse a new HTML document
+     * Resets the parser to a blank state, ready to parse a new HTML document.
+     *
+     * Call this only after `onend` has returned, or between `write()` calls to drop an unfinished document,
+     * never from a handler callback. Otherwise, the old document's events can reach the new one, or parsing
+     * can throw. `WritableStream` and `WebWritableStream` keep their decoder's state, so use a new stream per
+     * document.
      */
     reset(): void {
-        this.resets++;
         this.cbs.onreset?.();
         this.tokenizer.reset();
         this.tagname = "";
@@ -946,18 +953,19 @@ export class Parser implements Callbacks {
         this.openCounts = null;
         this.startIndex = 0;
         this.endIndex = 0;
-        this.cbs.onparserinit?.(this);
         this.buffers.length = 0;
         this.foreignContext.length = 0;
         this.foreignContext.unshift(ForeignContext.None);
         this.bufferOffset = 0;
         this.writeIndex = 0;
         this.ended = false;
+        this.cbs.onparserinit?.(this);
     }
 
     /**
      * Resets the parser, then parses a complete document and
-     * pushes it to the handler.
+     * pushes it to the handler. Like `reset()`, don't call this
+     * from inside a handler callback.
      * @param data Document to parse.
      */
     parseComplete(data: string): void {
@@ -967,6 +975,8 @@ export class Parser implements Callbacks {
 
     /**
      * Parses a chunk of data and calls the corresponding callbacks.
+     *
+     * Called from a callback, the chunk is parsed once that callback has returned and the current chunk is done.
      * @param chunk Chunk to parse.
      */
     write(chunk: string): void {
@@ -976,15 +986,13 @@ export class Parser implements Callbacks {
         }
 
         this.buffers.push(chunk);
-        if (this.tokenizer.running) {
-            // Count the chunk first, as a callback may call `reset()`.
-            this.writeIndex++;
-            this.tokenizer.write(chunk);
-        }
+        this.parseQueued();
     }
 
     /**
      * Parses the end of the buffer and clears the stack, calls onend.
+     *
+     * Called from a callback, `onend` follows once that callback has returned and all input is parsed.
      * @param chunk Optional final chunk to parse.
      */
     end(chunk?: string): void {
@@ -995,7 +1003,7 @@ export class Parser implements Callbacks {
 
         if (chunk) this.write(chunk);
         this.ended = true;
-        this.tokenizer.end();
+        if (!this.parsing) this.tokenizer.end();
     }
 
     /**
@@ -1007,15 +1015,34 @@ export class Parser implements Callbacks {
 
     /**
      * Resumes parsing after `pause` was called.
+     *
+     * Called from a callback, parsing goes on once that callback has returned.
      */
     resume(): void {
-        this.tokenizer.resume();
+        // In a callback, the call that is parsing goes on.
+        if (this.parsing) this.tokenizer.running = true;
+        else this.parseQueued(true);
+    }
 
-        while (
-            this.tokenizer.running &&
-            this.writeIndex < this.buffers.length
-        ) {
-            this.tokenizer.write(this.buffers[this.writeIndex++]);
+    /**
+     * Parses the queued chunks, then ends the input if `end()` was called.
+     * @param resume Whether to finish the current chunk first.
+     */
+    private parseQueued(resume = false): void {
+        // In a callback, leave this to the call that is parsing.
+        if (this.parsing) return;
+
+        this.parsing = true;
+        try {
+            if (resume) this.tokenizer.resume();
+            while (
+                this.tokenizer.running &&
+                this.writeIndex < this.buffers.length
+            ) {
+                this.tokenizer.write(this.buffers[this.writeIndex++]);
+            }
+        } finally {
+            this.parsing = false;
         }
 
         if (this.ended) this.tokenizer.end();
