@@ -935,6 +935,14 @@ describe("API", () => {
         expect(reads).toBeLessThan(depth * 10);
     });
 
+    it("should do linear stack work when closing nested foreignObject elements inside a lowercase ancestor", () => {
+        const depth = 500;
+        const parser = new Parser({});
+        const input = `<foreignobject>${"<svg><foreignObject>".repeat(depth)}${"</foreignObject></svg>".repeat(depth)}</foreignobject>`;
+        const reads = countArrayReads(parser, "stack", () => parser.end(input));
+        expect(reads).toBeLessThan(depth * 10);
+    });
+
     it("should stop closing elements when reset at the end of the input", () => {
         const closed: string[] = [];
         const parser = new Parser({
