@@ -698,9 +698,18 @@ export class Parser implements Callbacks {
         tagEnd: number = endIndex,
     ): void {
         this.endIndex = tagEnd;
-        const name = this.lowerCaseTagNames
+        const rawName = this.lowerCaseTagNames
             ? this.getSlice(start, endIndex).toLowerCase()
             : this.getSlice(start, endIndex);
+        // Outside foreign content, HTML treats `image` as the void `img`, as
+        // for start tags.
+        const name =
+            rawName === "image" &&
+            this.lowerCaseTagNames &&
+            this.htmlMode &&
+            !this.isInForeignContext()
+                ? "img"
+                : rawName;
 
         // Inside a foreign context, an SVG element is open under its
         // adjusted name, so `</clippath>` may also close `clipPath`.

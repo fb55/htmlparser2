@@ -962,6 +962,30 @@ describe("API", () => {
         },
     );
 
+    it("should treat </image> as the void </img> in an HTML integration point", () => {
+        const events: string[] = [];
+        const parser = new Parser({
+            onclosetag(name) {
+                events.push(name);
+            },
+            ontext(data) {
+                if (data === "after") events.push("#after");
+            },
+        });
+        parser.end(
+            "<svg><image><foreignObject><div><image></image>after</div></foreignObject></image></svg>",
+        );
+        // `</image>` is ignored, so `after` stays inside the `div`.
+        expect(events).toStrictEqual([
+            "img",
+            "#after",
+            "div",
+            "foreignObject",
+            "image",
+            "svg",
+        ]);
+    });
+
     it("should do linear stack work for custom void SVG end tags inside a lowercase ancestor", () => {
         const depth = 500;
         const parser = new Parser({});
