@@ -702,16 +702,19 @@ export class Parser implements Callbacks {
             ? this.getSlice(start, endIndex).toLowerCase()
             : this.getSlice(start, endIndex);
 
-        if (!this.isVoidElement(name)) {
-            // Inside a foreign context, an SVG element is open under its
-            // adjusted name, so `</clippath>` may also close `clipPath`.
-            const adjusted =
-                this.lowerCaseTagNames &&
-                this.htmlMode &&
-                this.foreignContext.length > 1
-                    ? svgTagNameAdjustments.get(name)
-                    : undefined;
-            const pos = this.findOpenTag(name, adjusted);
+        // Inside a foreign context, an SVG element is open under its
+        // adjusted name, so `</clippath>` may also close `clipPath`.
+        const adjusted =
+            this.lowerCaseTagNames &&
+            this.htmlMode &&
+            this.foreignContext.length > 1
+                ? svgTagNameAdjustments.get(name)
+                : undefined;
+        const pos = this.findOpenTag(name, adjusted);
+
+        // Check the name of the element being closed, so a custom
+        // `isVoidElement` sees the same spelling as for its start tag.
+        if (!this.isVoidElement(pos === -1 ? name : this.stack[pos])) {
             if (pos !== -1) {
                 // A callback may have reset the stack.
                 while (this.stack.length > pos + 1) {

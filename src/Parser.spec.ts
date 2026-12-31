@@ -927,6 +927,45 @@ describe("API", () => {
         expect(reads).toBeLessThan(depth * 10);
     });
 
+    it.each([
+        [
+            "clippath",
+            "<svg><clipPath>x</clipPath>after</svg>",
+            ["clipPath", "svg"],
+        ],
+        [
+            "clipPath",
+            "<clippath><svg><clipPath></clipPath>after</svg></clippath>",
+            ["clipPath", "svg", "clippath"],
+        ],
+    ])(
+        "should check custom void elements with the name of the element being closed (%s void)",
+        (voidName, input, expected) => {
+            const closed: string[] = [];
+            let afterInside = "";
+            const parser = new Parser({
+                onclosetag(name) {
+                    closed.push(name);
+                },
+                ontext(data) {
+                    if (data === "after") afterInside = closed.join(",");
+                },
+            });
+            // Stand-in for a subclass overriding the documented hook.
+            const hooks = parser as unknown as {
+                isVoidElement(name: string): boolean;
+            };
+            const isVoid = hooks.isVoidElement.bind(parser);
+            hooks.isVoidElement = (name) => name === voidName || isVoid(name);
+            parser.end(input);
+            expect(closed).toStrictEqual(expected);
+            if (voidName === "clippath") {
+                // `after` comes after `</clipPath>` closed the SVG element
+                expect(afterInside).toBe("clipPath");
+            }
+        },
+    );
+
     it("should do linear stack work when closing nested SVG-cased elements inside a lowercase ancestor", () => {
         const depth = 500;
         const parser = new Parser({});
