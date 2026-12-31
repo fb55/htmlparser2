@@ -423,6 +423,15 @@ describe("API", () => {
         },
     );
 
+    it("should close a datalist when another datalist opens", () => {
+        expect(tagEvents("<datalist><datalist>")).toStrictEqual([
+            "<datalist>",
+            "</datalist>",
+            "<datalist>",
+            "</datalist>",
+        ]);
+    });
+
     it("should keep an output element inside its button", () => {
         const html = "<button>Count: <output>7</output></button>";
         expect(tagEvents(html)).toStrictEqual([
