@@ -310,7 +310,7 @@ export class Parser implements Callbacks {
     private tagname = "";
     private attribname = "";
     private attribvalue = "";
-    private attribs: null | { [key: string]: string } = null;
+    private attribs: null | Record<string, string> = null;
     /** The first `encoding` of the current `annotation-xml` tag. */
     private annotationEncoding: string | null = null;
     private readonly stack: string[] = [];
