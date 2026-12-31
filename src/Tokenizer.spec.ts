@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+
 import { Parser, Tokenizer } from "./index.js";
 import type { Callbacks } from "./Tokenizer.js";
 
 function tokenize(
     data: string | ((tokenizer: Tokenizer, log: unknown[][]) => void),
     options = {},
-) {
+): unknown[][] {
     const log: unknown[][] = [];
     const tokenizer = new Tokenizer(
         options,
@@ -34,7 +35,7 @@ function tokenize(
     return log;
 }
 
-describe("Tokenizer", () => {
+describe(Tokenizer, () => {
     describe("should ignore self-closing slash in text-only HTML tags", () => {
         it("for self-closing script tag", () => {
             expect(tokenize("<script /><div></div>")).toMatchSnapshot();
@@ -199,7 +200,7 @@ describe("Tokenizer", () => {
                     tokenizer.write(" four<b>five</b>six &lt");
                     tokenizer.end();
                 }),
-            ).toEqual([
+            ).toStrictEqual([
                 ["ontext", 0, 10],
                 ["ontextentity", 38, 15],
                 ["ontext", 15, 21],
@@ -230,7 +231,7 @@ describe("Tokenizer", () => {
         });
 
         it("for an entity after `<` in RCDATA", () =>
-            expect(tokenize("<title><&amp;</title>")).toEqual([
+            expect(tokenize("<title><&amp;</title>")).toStrictEqual([
                 ["onopentagname", 1, 6],
                 ["onopentagend", 6],
                 ["ontext", 7, 8],
@@ -262,7 +263,7 @@ describe("Tokenizer", () => {
                         { xmlMode: true },
                     ),
                     `split ${split}`,
-                ).toEqual(expected);
+                ).toStrictEqual(expected);
             }
         }
     });
@@ -300,7 +301,7 @@ describe("Tokenizer", () => {
                         tokenizer.write(input.slice(split));
                         tokenizer.end();
                     }).filter(([event]) => event === "ontext"),
-                ).toEqual([["ontext", 0, 1]]);
+                ).toStrictEqual([["ontext", 0, 1]]);
             }
         },
     );
@@ -318,7 +319,7 @@ describe("Tokenizer", () => {
                         },
                         { xmlMode: true },
                     ),
-                ).toEqual([["ontext", 0, 1], ["onend"]]);
+                ).toStrictEqual([["ontext", 0, 1], ["onend"]]);
             }
         },
     );
@@ -334,7 +335,7 @@ describe("Tokenizer", () => {
                 tokenizer.write("cd</script >e");
                 tokenizer.end();
             }),
-        ).toEqual([
+        ).toStrictEqual([
             ["onopentagname", 1, 7],
             ["onopentagend", 7],
             ["ontext", 8, 10],
@@ -366,7 +367,7 @@ describe("Tokenizer", () => {
                     tokenizer.write("<div>hello</div>");
                     tokenizer.end();
                 }).map(([event]) => event),
-            ).toEqual([
+            ).toStrictEqual([
                 "onopentagname",
                 "onopentagend",
                 "ontext",

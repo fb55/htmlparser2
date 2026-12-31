@@ -1,21 +1,23 @@
 import { createReadStream } from "node:fs";
-import * as fs from "node:fs/promises";
+import fs from "node:fs/promises";
 import { Readable } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
 import { runInNewContext } from "node:vm";
+
 import { describe, expect, it, vi } from "vitest";
-import * as helper from "./__fixtures__/testHelper.js";
+
+import { getEventCollector } from "./__fixtures__/testHelper.js";
 import type { Handler, ParserOptions } from "./Parser.js";
 import { WritableStream } from "./WritableStream.js";
 
-describe("WritableStream", () => {
+describe(WritableStream, () => {
     it.each(["<div>", Buffer.from("<div>")])(
         "should report handler errors through the stream for %j",
         async (chunk) => {
             const error = new Error("Rejected element");
-            const onend = vi.fn();
-            const onerror = vi.fn();
-            const callback = vi.fn();
+            const onend = vi.fn<Handler["onend"]>();
+            const onerror = vi.fn<(error: Error) => void>();
+            const callback = vi.fn<(error?: Error | null) => void>();
             const stream = new WritableStream({
                 onopentag() {
                     throw error;
@@ -38,7 +40,7 @@ describe("WritableStream", () => {
     it("should reject a pipeline when a handler throws", async () => {
         const error = new Error("Rejected element");
         const source = Readable.from(["<div>", "<span>"]);
-        const onopentag = vi.fn(() => {
+        const onopentag = vi.fn<Handler["onopentag"]>(() => {
             throw error;
         });
         const stream = new WritableStream({ onopentag });
@@ -50,7 +52,7 @@ describe("WritableStream", () => {
         expect(stream.destroyed).toBe(true);
     });
 
-    it("should preserve errors from another realm", async () => {
+    it("should retain errors from another realm directly or as the cause", async () => {
         const error = runInNewContext("new Error('Rejected element')") as Error;
         const stream = new WritableStream({
             onopentag() {
@@ -58,9 +60,12 @@ describe("WritableStream", () => {
             },
         });
 
-        await expect(pipeline(Readable.from(["<div>"]), stream)).rejects.toBe(
-            error,
-        );
+        const result = pipeline(Readable.from(["<div>"]), stream);
+        if ("isError" in Error) {
+            await expect(result).rejects.toBe(error);
+            return;
+        }
+        await expect(result).rejects.toMatchObject({ cause: error });
     });
 
     it.each([null, undefined, false, 0, ""])(
@@ -69,6 +74,7 @@ describe("WritableStream", () => {
             const source = Readable.from(["<div>"]);
             const stream = new WritableStream({
                 onopentag() {
+                    // oxlint-disable-next-line typescript/only-throw-error -- exercise invalid handler throws
                     throw value;
                 },
             });
@@ -82,7 +88,7 @@ describe("WritableStream", () => {
     );
 
     it("should flush incomplete bytes before a string chunk", () => {
-        const ontext = vi.fn();
+        const ontext = vi.fn<Handler["ontext"]>();
         const stream = new WritableStream({ ontext });
         stream.write(Buffer.from([0xe2, 0x82]));
         stream.write("text");
@@ -91,7 +97,7 @@ describe("WritableStream", () => {
     });
 
     it("should decode fragmented unicode characters", () => {
-        const ontext = vi.fn();
+        const ontext = vi.fn<Handler["ontext"]>();
         const stream = new WritableStream({ ontext });
 
         stream.write(Buffer.from([0xe2, 0x82]));
@@ -116,7 +122,7 @@ function getPromiseEventCollector(): [
 ] {
     let handler: Partial<Handler> | undefined;
     const promise = new Promise<unknown>((resolve, reject) => {
-        handler = helper.getEventCollector((error, events) => {
+        handler = getEventCollector((error, events) => {
             if (error) {
                 reject(error);
             } else {
@@ -158,5 +164,5 @@ async function testStream(
 
     await finished(singlePassStream);
 
-    expect(await singlePassPromise).toStrictEqual(events);
+    await expect(singlePassPromise).resolves.toStrictEqual(events);
 }

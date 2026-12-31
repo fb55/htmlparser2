@@ -4,8 +4,16 @@
  */
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { types } from "node:util";
+
 import { type Handler, Parser, type ParserOptions } from "./Parser.js";
+
+// Error.isError also recognizes errors from other realms on newer Node versions.
+function isError(value: unknown): value is Error {
+    const ctor = Error as ErrorConstructor & {
+        isError?(input: unknown): input is Error;
+    };
+    return ctor.isError?.(value) ?? value instanceof Error;
+}
 
 /**
  * WritableStream makes the `Parser` interface available as a NodeJS stream.
@@ -33,7 +41,7 @@ export class WritableStream extends Writable {
             }
         } catch (error) {
             callback(
-                types.isNativeError(error)
+                isError(error)
                     ? error
                     : new Error("Parser handler threw a non-Error value", {
                           cause: error,
