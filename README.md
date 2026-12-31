@@ -125,6 +125,9 @@ While the `Parser` interface closely resembles Node.js streams, it's not a 100% 
 Use the `WritableStream` interface to process a streaming input:
 
 ```js
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+
 import { WritableStream } from "htmlparser2/WritableStream";
 
 const parserStream = new WritableStream({
@@ -133,8 +136,9 @@ const parserStream = new WritableStream({
     },
 });
 
-const htmlStream = fs.createReadStream("./my-file.html");
-htmlStream.pipe(parserStream).on("finish", () => console.log("done"));
+// Rejects if the file can't be read, or if a callback throws while a chunk is parsed.
+await pipeline(createReadStream("./my-file.html"), parserStream);
+console.log("done");
 ```
 
 ## Getting a DOM

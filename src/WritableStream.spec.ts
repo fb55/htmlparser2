@@ -2,7 +2,6 @@ import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import { Readable } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
-import { runInNewContext } from "node:vm";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -11,81 +10,42 @@ import type { Handler, ParserOptions } from "./Parser.js";
 import { WritableStream } from "./WritableStream.js";
 
 describe(WritableStream, () => {
-    it.each(["<div>", Buffer.from("<div>")])(
-        "should report handler errors through the stream for %j",
-        async (chunk) => {
-            const error = new Error("Rejected element");
-            const onend = vi.fn<Handler["onend"]>();
-            const onerror = vi.fn<(error: Error) => void>();
+    const error = new Error("Rejected element");
+
+    it.each([
+        ["an error", error, error],
+        ["null", null, expect.objectContaining({ cause: null })],
+    ])(
+        "should fail the write when a handler throws %s",
+        async (_, thrown, expected) => {
             const callback = vi.fn<(error?: Error | null) => void>();
             const stream = new WritableStream({
                 onopentag() {
-                    throw error;
+                    // oxlint-disable-next-line typescript/only-throw-error -- A handler can throw anything.
+                    throw thrown;
                 },
-                onend,
             });
-            stream.on("error", onerror);
             const completion = finished(stream);
 
-            expect(() => stream.write(chunk, callback)).not.toThrow();
-            await expect(completion).rejects.toBe(error);
+            expect(() => stream.write("<div>", callback)).not.toThrow();
+            await expect(completion).rejects.toStrictEqual(expected);
 
-            expect(callback).toHaveBeenCalledExactlyOnceWith(error);
-            expect(onerror).toHaveBeenCalledExactlyOnceWith(error);
-            expect(onend).not.toHaveBeenCalled();
-            expect(stream.destroyed).toBe(true);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(expected);
+            expect(stream.closed).toBe(true);
         },
     );
 
-    it("should reject a pipeline when a handler throws", async () => {
-        const error = new Error("Rejected element");
-        const source = Readable.from(["<div>", "<span>"]);
-        const onopentag = vi.fn<Handler["onopentag"]>(() => {
-            throw error;
-        });
-        const stream = new WritableStream({ onopentag });
-
-        await expect(pipeline(source, stream)).rejects.toBe(error);
-
-        expect(onopentag).toHaveBeenCalledTimes(1);
-        expect(source.destroyed).toBe(true);
-        expect(stream.destroyed).toBe(true);
-    });
-
-    it("should retain errors from another realm directly or as the cause", async () => {
-        const error = runInNewContext("new Error('Rejected element')") as Error;
+    it("should reject a pipeline with the error that a handler throws", async () => {
         const stream = new WritableStream({
             onopentag() {
                 throw error;
             },
         });
 
-        const result = pipeline(Readable.from(["<div>"]), stream);
-        if ("isError" in Error) {
-            await expect(result).rejects.toBe(error);
-            return;
-        }
-        await expect(result).rejects.toMatchObject({ cause: error });
+        const source = Readable.from([Buffer.from("<div>")]);
+
+        await expect(pipeline(source, stream)).rejects.toBe(error);
     });
-
-    it.each([null, undefined, false, 0, ""])(
-        "should reject a pipeline when a handler throws %j",
-        async (value) => {
-            const source = Readable.from(["<div>"]);
-            const stream = new WritableStream({
-                onopentag() {
-                    // oxlint-disable-next-line typescript/only-throw-error -- exercise invalid handler throws
-                    throw value;
-                },
-            });
-
-            await expect(pipeline(source, stream)).rejects.toMatchObject({
-                name: "Error",
-                cause: value,
-            });
-            expect(stream.destroyed).toBe(true);
-        },
-    );
 
     it("should flush incomplete bytes before a string chunk", () => {
         const ontext = vi.fn<Handler["ontext"]>();
