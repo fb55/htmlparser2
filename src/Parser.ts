@@ -710,21 +710,24 @@ export class Parser implements Callbacks {
             this.foreignContext.length > 1
                 ? svgTagNameAdjustments.get(name)
                 : undefined;
-        const pos = this.findOpenTag(name, adjusted);
-
         /*
          * Check void status with the spelling a start tag would get here, so
          * a custom `isVoidElement` sees the same name for both: the
          * SVG-adjusted name directly inside SVG, otherwise the name of the
-         * element being closed.
+         * element being closed. Inside SVG that name is known up front, so a
+         * void end tag is ignored without searching the stack.
          */
         const inSvg =
             adjusted !== undefined &&
             this.foreignContext[this.foreignContext.length - 1] ===
                 ForeignContext.Svg;
-        const ownName = inSvg ? adjusted : pos === -1 ? name : this.stack[pos];
+        const isVoid = inSvg && this.isVoidElement(adjusted);
+        const pos = isVoid ? -1 : this.findOpenTag(name, adjusted);
 
-        if (!this.isVoidElement(ownName)) {
+        if (
+            !isVoid &&
+            (inSvg || !this.isVoidElement(pos === -1 ? name : this.stack[pos]))
+        ) {
             if (pos !== -1) {
                 // A callback may have reset the stack.
                 while (this.stack.length > pos + 1) {

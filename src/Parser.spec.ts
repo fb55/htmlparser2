@@ -962,6 +962,20 @@ describe("API", () => {
         },
     );
 
+    it("should do linear stack work for custom void SVG end tags inside a lowercase ancestor", () => {
+        const depth = 500;
+        const parser = new Parser({});
+        // Stand-in for a subclass overriding the documented hook.
+        const hooks = parser as unknown as {
+            isVoidElement(name: string): boolean;
+        };
+        const isVoid = hooks.isVoidElement.bind(parser);
+        hooks.isVoidElement = (name) => name === "clipPath" || isVoid(name);
+        const input = `<clippath><svg>${"<g>".repeat(depth)}${"<clipPath></clipPath>".repeat(depth)}`;
+        const reads = countArrayReads(parser, "stack", () => parser.end(input));
+        expect(reads).toBeLessThan(depth * 10);
+    });
+
     it("should do linear stack work when closing nested SVG-cased elements inside a lowercase ancestor", () => {
         const depth = 500;
         const parser = new Parser({});
