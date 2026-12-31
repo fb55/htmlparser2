@@ -887,6 +887,29 @@ describe("API", () => {
         expect(texts).toStrictEqual(["inside", "one", "two"]);
     });
 
+    it("should keep only the last chunk of text without an `ontext` callback", () => {
+        const parser = new Parser({});
+        const { buffers } = parser as unknown as Record<string, string[]>;
+
+        // The tokenizer reports `</sx` once it knows that this isn't an end tag.
+        for (const chunk of ["<script>a<", "/s", "x"]) parser.write(chunk);
+        expect(buffers).toStrictEqual(["x"]);
+    });
+
+    it("should accept empty text before a write and deliver it when subscribed", () => {
+        const onend = vi.fn<Handler["onend"]>();
+        const ontext = vi.fn<Handler["ontext"]>();
+        const handler: Partial<Handler> = { onend };
+        const parser = new Parser(handler);
+        parser.ontext(0, 0);
+        parser.write("abc");
+        handler.ontext = ontext;
+        parser.ontext(3, 3);
+        parser.end();
+        expect(ontext.mock.calls).toStrictEqual([[""]]);
+        expect(onend).toHaveBeenCalledTimes(1);
+    });
+
     it("should release buffered chunks in linear work at end of input", () => {
         const parser = new Parser({});
         const state = parser as unknown as { buffers: string[] };
