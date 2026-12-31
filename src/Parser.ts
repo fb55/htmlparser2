@@ -36,7 +36,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["select", formTags],
     ["input", formTags],
     ["button", new Set(["button"])],
-    ["datalist", new Set([...formTags, "datalist"])],
+    ["datalist", formTags],
     ["textarea", formTags],
     ["option", new Set(["option"])],
     ["optgroup", new Set(["optgroup", "option"])],

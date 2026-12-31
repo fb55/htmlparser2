@@ -412,22 +412,11 @@ describe("API", () => {
         ],
         ["<input>", ["<input>", "</input>"]],
         ["<textarea>A</textarea>", ["<textarea>", "</textarea>"]],
-    ])(
-        "should keep fallback controls inside a datalist: %s",
-        (html, events) => {
-            expect(tagEvents(`<datalist>${html}</datalist>`)).toStrictEqual([
-                "<datalist>",
-                ...events,
-                "</datalist>",
-            ]);
-        },
-    );
-
-    it("should close a datalist when another datalist opens", () => {
-        expect(tagEvents("<datalist><datalist>")).toStrictEqual([
+        ["<datalist></datalist>", ["<datalist>", "</datalist>"]],
+    ])("should keep %s inside a datalist", (html, events) => {
+        expect(tagEvents(`<datalist>${html}</datalist>`)).toStrictEqual([
             "<datalist>",
-            "</datalist>",
-            "<datalist>",
+            ...events,
             "</datalist>",
         ]);
     });
