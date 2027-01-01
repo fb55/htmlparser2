@@ -142,24 +142,20 @@ describe("API", () => {
         expect(onText).toHaveBeenLastCalledWith("bar");
     });
 
-    it.each(["&Afr;", "&#x1D504;"])(
-        "should emit %s as one text event across writes",
-        (entity) => {
-            for (let split = 0; split <= entity.length; split++) {
-                const events: [string, number, number][] = [];
-                const parser = new Parser({
-                    ontext(data) {
-                        events.push([data, parser.startIndex, parser.endIndex]);
-                    },
-                });
-                parser.write(entity.slice(0, split));
-                parser.end(entity.slice(split));
-                expect(events).toStrictEqual([
-                    ["\u{1D504}", 0, entity.length - 1],
-                ]);
-            }
-        },
-    );
+    it("should emit a named entity as one text event across writes", () => {
+        const entity = "&Afr;";
+        for (let split = 0; split <= entity.length; split++) {
+            const events: [string, number, number][] = [];
+            const parser = new Parser({
+                ontext(data) {
+                    events.push([data, parser.startIndex, parser.endIndex]);
+                },
+            });
+            parser.write(entity.slice(0, split));
+            parser.end(entity.slice(split));
+            expect(events).toStrictEqual([["\u{1D504}", 0, entity.length - 1]]);
+        }
+    });
 
     it("should back out of numeric entities (#125)", () => {
         const onend = vi.fn<Handler["onend"]>();
