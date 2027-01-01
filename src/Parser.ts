@@ -359,7 +359,7 @@ export class Parser implements Callbacks {
     }
 
     /**
-     * Read a tag name from the buffer.
+     * Read an opening tag name from the buffer.
      *
      * When `lowerCaseTagNames` is enabled (the default in HTML mode), the name
      * is lowercased and may be adjusted for SVG casing or the `image` → `img`
@@ -368,7 +368,7 @@ export class Parser implements Callbacks {
      * @param endIndex End index of the tag name in the buffer.
      * @returns The name after these changes.
      */
-    private readTagName(start: number, endIndex: number): string {
+    private readOpenTagName(start: number, endIndex: number): string {
         const name = this.lowerCaseTagNames
             ? this.getSlice(start, endIndex).toLowerCase()
             : this.getSlice(start, endIndex);
@@ -384,30 +384,39 @@ export class Parser implements Callbacks {
             return svgTagNameAdjustments.get(name) ?? name;
         }
 
-        /*
-         * Closing tags for SVG elements inside HTML integration points
-         * (e.g. </foreignObject> while inside its own content) need case
-         * adjustment so the name matches what was pushed to the stack.
-         * `foreignContext.length > 1` means a foreign ancestor exists —
-         * the base [None] entry plus at least one pushed context.
-         */
-        if (this.foreignContext.length > 1) {
-            const adjusted = svgTagNameAdjustments.get(name);
-            if (
-                adjusted !== undefined &&
-                (this.openCounts
-                    ? this.openCounts.has(adjusted)
-                    : this.stack.includes(adjusted))
-            ) {
-                return adjusted;
-            }
-        }
-
         if (!this.isInForeignContext()) {
             return name === "image" ? "img" : name;
         }
 
         return name;
+    }
+
+    /**
+     * Find the innermost open element on `stack` named `name` or, if given,
+     * `alternative`, in a single backward pass.
+     * @param name Tag name to look for.
+     * @param alternative Another spelling of the name that also matches.
+     * @returns Stack index of the matching element, or `-1`.
+     */
+    private findOpenTag(name: string, alternative?: string): number {
+        const hasName = !this.openCounts || this.openCounts.has(name);
+        const hasAlternative =
+            alternative !== undefined &&
+            (!this.openCounts || this.openCounts.has(alternative));
+
+        if (!hasAlternative) {
+            return hasName ? this.stack.lastIndexOf(name) : -1;
+        }
+        if (!hasName) {
+            return this.stack.lastIndexOf(alternative);
+        }
+        for (let index = this.stack.length - 1; index >= 0; index--) {
+            const open = this.stack[index];
+            if (open === name || open === alternative) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     // oxlint-disable-next-line complexity -- One check per rule of the HTML standard on what a start tag closes or ignores.
@@ -669,7 +678,7 @@ export class Parser implements Callbacks {
      */
     onopentagname(start: number, endIndex: number): void {
         this.endIndex = endIndex;
-        this.emitOpenTag(this.readTagName(start, endIndex));
+        this.emitOpenTag(this.readOpenTagName(start, endIndex));
     }
 
     /**
@@ -696,13 +705,45 @@ export class Parser implements Callbacks {
         tagEnd: number = endIndex,
     ): void {
         this.endIndex = tagEnd;
-        const name = this.readTagName(start, endIndex);
+        const rawName = this.lowerCaseTagNames
+            ? this.getSlice(start, endIndex).toLowerCase()
+            : this.getSlice(start, endIndex);
+        // Outside foreign content, HTML treats `image` as the void `img`, as
+        // for start tags.
+        const name =
+            rawName === "image" &&
+            this.lowerCaseTagNames &&
+            this.htmlMode &&
+            !this.isInForeignContext()
+                ? "img"
+                : rawName;
 
-        if (!this.isVoidElement(name)) {
-            const pos =
-                this.openCounts && !this.openCounts.has(name)
-                    ? -1
-                    : this.stack.lastIndexOf(name);
+        // Inside a foreign context, an SVG element is open under its
+        // adjusted name, so `</clippath>` may also close `clipPath`.
+        const adjusted =
+            this.lowerCaseTagNames &&
+            this.htmlMode &&
+            this.foreignContext.length > 1
+                ? svgTagNameAdjustments.get(name)
+                : undefined;
+        /*
+         * Check void status with the spelling a start tag would get here, so
+         * a custom `isVoidElement` sees the same name for both: the
+         * SVG-adjusted name directly inside SVG, otherwise the name of the
+         * element being closed. Inside SVG that name is known up front, so a
+         * void end tag is ignored without searching the stack.
+         */
+        const inSvg =
+            adjusted !== undefined &&
+            this.foreignContext[this.foreignContext.length - 1] ===
+                ForeignContext.Svg;
+        const isVoid = inSvg && this.isVoidElement(adjusted);
+        const pos = isVoid ? -1 : this.findOpenTag(name, adjusted);
+
+        if (
+            !isVoid &&
+            (inSvg || !this.isVoidElement(pos === -1 ? name : this.stack[pos]))
+        ) {
             if (pos !== -1) {
                 // A callback's `resume()` may have closed these elements already.
                 while (this.stack.length > pos + 1) {
