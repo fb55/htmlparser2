@@ -194,7 +194,7 @@ describe(Tokenizer, () => {
             expect(tokenize("&NotGreaterFullEqual;")).toMatchSnapshot());
 
         it("for named entities of characters outside the BMP", () =>
-            expect(tokenize("a&Afr;<b c=&Afr;>")).toEqual([
+            expect(tokenize("a&Afr;<b c=&Afr;>")).toStrictEqual([
                 ["ontext", 0, 1],
                 ["ontextentity", 0x1_d5_04, 6],
                 ["onopentagname", 7, 8],
