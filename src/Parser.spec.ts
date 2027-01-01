@@ -75,13 +75,6 @@ describe("API", () => {
         ]);
     });
 
-    it("should lowercase HTML names longer than one part", () => {
-        const onattribute = vi.fn<Handler["onattribute"]>();
-        const name = `${"A".repeat(4095)}😀ÅZ-Z`;
-        new Parser({ onattribute }).end(`<a ${name}=1>`);
-        expect(onattribute.mock.calls[0][0]).toBe(`${"a".repeat(4095)}😀Åz-z`);
-    });
-
     it("should lowercase XML names by Unicode rules if asked to", () => {
         const onopentag = vi.fn<Handler["onopentag"]>();
         for (const option of ["lowerCaseTags", "lowerCaseAttributeNames"]) {

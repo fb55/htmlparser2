@@ -370,14 +370,9 @@ export class Parser implements Callbacks {
             return lower;
         }
 
-        // `replace` stores every match first, so long names go through it in parts.
-        let result = "";
-        for (let start = 0; start < name.length; start += 4096) {
-            result += name
-                .slice(start, start + 4096)
-                .replaceAll(reCapitals, (capitals) => capitals.toLowerCase());
-        }
-        return result;
+        return name.replaceAll(reCapitals, (capitals) =>
+            capitals.toLowerCase(),
+        );
     }
 
     /**
