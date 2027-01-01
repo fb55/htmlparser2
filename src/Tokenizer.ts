@@ -25,6 +25,7 @@ const enum CharCodes {
     UpperZ = 0x5a, // "Z"
     LowerZ = 0x7a, // "z"
     OpeningSquareBracket = 0x5b, // "["
+    ClosingSquareBracket = 0x5d, // "]"
 }
 
 /** All the states the tokenizer can be in. */
@@ -49,6 +50,7 @@ const enum State {
     // Declarations
     BeforeDeclaration, // !
     InDeclaration,
+    InXMLDoctype,
 
     // Processing instructions
     InProcessingInstruction, // ?
@@ -198,6 +200,8 @@ export default class Tokenizer {
 
     private currentSequence: Uint8Array = Sequences.Empty;
     private sequenceIndex = 0;
+    /** The last quote or square bracket that matters in an XML doctype, or 0. */
+    private doctypeDelimiter = 0;
     /** Indicates whether the end of the input has been handled. */
     private finished = false;
     /** Indicates whether the tokenizer has been paused. */
@@ -758,15 +762,15 @@ export default class Tokenizer {
         if (c === CharCodes.OpeningSquareBracket) {
             this.state = State.CDATASequence;
             this.sequenceIndex = 0;
+        } else if ((c | 0x20) === Sequences.Doctype[0]) {
+            this.state = State.DeclarationSequence;
+            this.currentSequence = Sequences.Doctype;
+            this.sequenceIndex = 1;
         } else if (this.xmlMode) {
             this.state =
                 c === CharCodes.Dash
                     ? State.BeforeComment
                     : State.InDeclaration;
-        } else if ((c | 0x20) === Sequences.Doctype[0]) {
-            this.state = State.DeclarationSequence;
-            this.currentSequence = Sequences.Doctype;
-            this.sequenceIndex = 1;
         } else if (c === CharCodes.Gt) {
             this.cbs.oncomment(this.sectionStart, this.index, 0);
             this.state = State.Text;
@@ -782,15 +786,23 @@ export default class Tokenizer {
      *
      * A full `doctype` match stays on the declaration path; any other name falls
      * back to an HTML bogus comment, which matches browser behavior for
-     * non-doctype `<!...>` constructs.
+     * non-doctype `<!...>` constructs. In XML mode, it is another declaration.
      * @param c Current character code point.
      */
     private stateDeclarationSequence(c: number): void {
         if (this.sequenceIndex === this.currentSequence.length) {
-            this.state = State.InDeclaration;
-            this.stateInDeclaration(c);
+            if (this.xmlMode && isWhitespace(c)) {
+                this.state = State.InXMLDoctype;
+                this.doctypeDelimiter = 0;
+            } else {
+                this.state = State.InDeclaration;
+                this.stateInDeclaration(c);
+            }
         } else if ((c | 0x20) === this.currentSequence[this.sequenceIndex]) {
             this.sequenceIndex += 1;
+        } else if (this.xmlMode) {
+            this.state = State.InDeclaration;
+            this.stateInDeclaration(c);
         } else if (c === CharCodes.Gt) {
             this.cbs.oncomment(this.sectionStart, this.index, 0);
             this.state = State.Text;
@@ -807,6 +819,43 @@ export default class Tokenizer {
         this.cbs.ondeclaration(this.sectionStart, this.index);
         this.state = State.Text;
         this.sectionStart = this.index + 1;
+    }
+    /**
+     * An XML doctype can have declarations between `[` and `]`.
+     *
+     * They aren't read, so a `]>` in an entity value or a comment ends the
+     * doctype early. A `]]>` doesn't, so a CDATA section can end in a value.
+     *
+     * Before the `[`, a `>` always ends the doctype, so that a missing quote
+     * doesn't hide the rest of the document.
+     * @param c Current character code point.
+     */
+    private stateInXMLDoctype(c: number): void {
+        const delimiter = this.doctypeDelimiter;
+
+        if (delimiter === CharCodes.OpeningSquareBracket) {
+            if (
+                c === CharCodes.ClosingSquareBracket ||
+                this.fastForwardTo(CharCodes.ClosingSquareBracket)
+            ) {
+                this.doctypeDelimiter = CharCodes.ClosingSquareBracket;
+            }
+        } else if (c === CharCodes.Gt) {
+            this.stateInDeclaration(c);
+        } else if (delimiter === CharCodes.ClosingSquareBracket) {
+            if (!isWhitespace(c)) {
+                this.doctypeDelimiter = CharCodes.OpeningSquareBracket;
+            }
+        } else if (delimiter !== 0) {
+            // A `[` in a quoted identifier doesn't start the declarations.
+            if (c === delimiter) this.doctypeDelimiter = 0;
+        } else if (
+            c === CharCodes.DoubleQuote ||
+            c === CharCodes.SingleQuote ||
+            c === CharCodes.OpeningSquareBracket
+        ) {
+            this.doctypeDelimiter = c;
+        }
     }
     /**
      * XML processing instructions (`<?...?>`).
@@ -1025,6 +1074,10 @@ export default class Tokenizer {
                     this.stateInDeclaration(c);
                     break;
                 }
+                case State.InXMLDoctype: {
+                    this.stateInXMLDoctype(c);
+                    break;
+                }
                 case State.BeforeDeclaration: {
                     this.stateBeforeDeclaration(c);
                     break;
@@ -1095,7 +1148,8 @@ export default class Tokenizer {
                 case State.BeforeComment:
                 case State.CDATASequence:
                 case State.DeclarationSequence:
-                case State.InDeclaration: {
+                case State.InDeclaration:
+                case State.InXMLDoctype: {
                     // Unfinished markup is ignored, like an unfinished tag.
                     return true;
                 }

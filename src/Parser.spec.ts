@@ -299,6 +299,42 @@ describe("API", () => {
         },
     );
 
+    it.each([
+        '!DOCTYPE a SYSTEM "a.dtd" [<!ENTITY b "c">\n] ',
+        // The declarations aren't read, so brackets and single quotes in them are fine.
+        `!DOCTYPE a [<!ENTITY b "<![CDATA[<c/>]]>"><!-- isn't -->]`,
+        // A `[` in a quoted identifier doesn't start them.
+        `!DOCTYPE a PUBLIC '"[' "'["`,
+        // A missing quote doesn't affect what follows.
+        '!DOCTYPE a "[',
+        // Other declarations end at the first `>`.
+        "!DATA [",
+        "!D",
+    ])(
+        "should end an XML declaration after its internal subset (#117): %j",
+        (declaration) => {
+            const xml = `<${declaration}><${declaration}>x`;
+
+            for (let split = 0; split <= xml.length; split++) {
+                const events: string[] = [];
+                const parser = new Parser(
+                    {
+                        onprocessinginstruction(_name, data) {
+                            events.push(data);
+                        },
+                        ontext(data) {
+                            events.push(data);
+                        },
+                    },
+                    { xmlMode: true },
+                );
+                parser.write(xml.slice(0, split));
+                parser.end(xml.slice(split));
+                expect(events).toStrictEqual([declaration, declaration, "x"]);
+            }
+        },
+    );
+
     it("should not include the closing `?` in processing instruction names", () => {
         const onprocessinginstruction =
             vi.fn<Handler["onprocessinginstruction"]>();

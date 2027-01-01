@@ -260,7 +260,13 @@ describe(Tokenizer, () => {
         },
     );
 
-    it.each(["a<?xml data?", "a<!DOCTYPE foo", "a<!-", "a<![CDA"])(
+    it.each([
+        "a<?xml data?",
+        "a<!DOCTYPE foo",
+        "a<!DOCTYPE foo []",
+        "a<!-",
+        "a<![CDA",
+    ])(
         "should not emit text for unfinished XML markup at EOF for %s",
         (input) => {
             for (let split = 0; split <= input.length; split++) {
