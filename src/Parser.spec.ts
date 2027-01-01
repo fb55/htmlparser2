@@ -784,7 +784,7 @@ describe("API", () => {
         parser.pause();
         for (const chunk of ["<a><b>x", "</a>"]) parser.write(chunk);
         parser.resume();
-        expect(closed).not.toContain(undefined);
+        expect(closed).toStrictEqual(["b", "a"]);
     });
 
     it.each(["script", "textarea"])(
