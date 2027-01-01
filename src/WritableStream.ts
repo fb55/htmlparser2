@@ -23,12 +23,23 @@ export class WritableStream extends Writable {
     override _write(
         chunk: string | Buffer,
         encoding: string,
-        callback: () => void,
+        callback: (error?: Error | null) => void,
     ): void {
-        if (encoding === "buffer") {
-            this._parser.write(this._decoder.write(chunk));
-        } else {
-            this._parser.write((chunk ? this._decoder.end() : "") + chunk);
+        try {
+            if (encoding === "buffer") {
+                this._parser.write(this._decoder.write(chunk));
+            } else {
+                this._parser.write((chunk ? this._decoder.end() : "") + chunk);
+            }
+        } catch (error) {
+            callback(
+                error instanceof Error
+                    ? error
+                    : new Error("Parser handler threw a non-Error value", {
+                          cause: error,
+                      }),
+            );
+            return;
         }
         callback();
     }

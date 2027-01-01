@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
-import { finished } from "node:stream/promises";
+import { Readable } from "node:stream";
+import { finished, pipeline } from "node:stream/promises";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -9,6 +10,43 @@ import type { Handler, ParserOptions } from "./Parser.js";
 import { WritableStream } from "./WritableStream.js";
 
 describe(WritableStream, () => {
+    const error = new Error("Rejected element");
+
+    it.each([
+        ["an error", error, error],
+        ["null", null, expect.objectContaining({ cause: null })],
+    ])(
+        "should fail the write when a handler throws %s",
+        async (_, thrown, expected) => {
+            const callback = vi.fn<(error?: Error | null) => void>();
+            const stream = new WritableStream({
+                onopentag() {
+                    // oxlint-disable-next-line typescript/only-throw-error -- A handler can throw anything.
+                    throw thrown;
+                },
+            });
+            const completion = finished(stream);
+
+            expect(() => stream.write("<div>", callback)).not.toThrow();
+            await expect(completion).rejects.toStrictEqual(expected);
+
+            expect(callback).toHaveBeenCalledExactlyOnceWith(expected);
+            expect(stream.closed).toBe(true);
+        },
+    );
+
+    it("should reject a pipeline with the error that a handler throws", async () => {
+        const stream = new WritableStream({
+            onopentag() {
+                throw error;
+            },
+        });
+
+        const source = Readable.from([Buffer.from("<div>")]);
+
+        await expect(pipeline(source, stream)).rejects.toBe(error);
+    });
+
     it("should flush incomplete bytes before a string chunk", () => {
         const ontext = vi.fn<Handler["ontext"]>();
         const stream = new WritableStream({ ontext });
