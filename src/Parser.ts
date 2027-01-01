@@ -435,10 +435,10 @@ export class Parser implements Callbacks {
         }
 
         const { resets } = this;
-        const impliesClose =
-            this.impliesCloseEnabled && openImpliesClose.get(name);
+        const impliesClose = this.impliesCloseEnabled
+            ? openImpliesClose.get(name)
+            : undefined;
 
-        // oxlint-disable-next-line typescript/strict-boolean-expressions -- `false` and `undefined` both mean that the tag closes nothing.
         if (impliesClose) {
             while (
                 this.stack.length > 0 &&
