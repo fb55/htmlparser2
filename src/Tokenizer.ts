@@ -1208,6 +1208,10 @@ export default class Tokenizer {
         }
     }
 
+    /**
+     * Resets the tokenizer to its initial state. Don't call this from inside
+     * one of its callbacks; see `Parser#reset`.
+     */
     reset(): void {
         this.resets++;
         this.state = State.Text;

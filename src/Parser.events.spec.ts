@@ -338,6 +338,20 @@ describe("Events", () => {
 
     it("openImpliesClose=false: keeps a form inside a form", () =>
         runTest("<form><form>text</form></form>", { openImpliesClose: false }));
+
+    it("should let onparserinit write after a reset, as after construction", () => {
+        const tags: string[] = [];
+        const parser = new Parser({
+            onparserinit: (p) => p.write("<p>"),
+            onopentagname(name) {
+                tags.push(name);
+            },
+        });
+        parser.end();
+        parser.reset();
+        parser.end();
+        expect(tags).toStrictEqual(["p", "p"]);
+    });
 });
 
 describe("Helper", () => {
