@@ -708,6 +708,15 @@ describe("API", () => {
         ]);
     });
 
+    it("should close an open <nobr> when another <nobr> starts", () => {
+        expect(tagEvents("<nobr>A<nobr>B")).toStrictEqual([
+            "<nobr>",
+            "</nobr>",
+            "<nobr>",
+            "</nobr>",
+        ]);
+    });
+
     it.each(["option", "optgroup", "datalist"])(
         "should keep a <button> inside <%s>",
         (name) => {

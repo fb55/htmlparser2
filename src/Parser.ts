@@ -32,6 +32,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["td", new Set(["thead", "th", "td", "p"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
+    ["nobr", new Set(["nobr"])],
     ["li", new Set(["li", "p"])],
     ["p", pTag],
     ["h1", headingTags],
