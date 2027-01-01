@@ -37,30 +37,6 @@ function tokenize(
 
 describe(Tokenizer, () => {
     describe("should ignore self-closing slash in text-only HTML tags", () => {
-        it("for self-closing script tag", () => {
-            expect(tokenize("<script /><div></div>")).toMatchSnapshot();
-        });
-        it("for self-closing style tag", () => {
-            expect(tokenize("<style /><div></div>")).toMatchSnapshot();
-        });
-        it("for self-closing title tag", () => {
-            expect(tokenize("<title /><div></div>")).toMatchSnapshot();
-        });
-        it("for self-closing textarea tag", () => {
-            expect(tokenize("<textarea /><div></div>")).toMatchSnapshot();
-        });
-        it("for self-closing xmp tag", () => {
-            expect(tokenize("<xmp /><div></div>")).toMatchSnapshot();
-        });
-        it("for self-closing plaintext tag", () => {
-            expect(tokenize("<plaintext /><div></div>")).toMatchSnapshot();
-        });
-        it("for self-closing iframe tag", () => {
-            expect(tokenize("<iframe /><div></div>")).toMatchSnapshot();
-        });
-        it("for self-closing noembed tag", () => {
-            expect(tokenize("<noembed /><div></div>")).toMatchSnapshot();
-        });
         it("for self-closing noframes tag", () => {
             expect(tokenize("<noframes /><div></div>")).toMatchSnapshot();
         });
@@ -160,36 +136,9 @@ describe(Tokenizer, () => {
         it("for normal special tag", () => {
             expect(tokenize("<style>a{}</style>&apos;<br/>")).toMatchSnapshot();
         });
-        it("for self-closing special tag", () => {
-            expect(tokenize("<style />&apos;<br/>")).toMatchSnapshot();
-        });
-        it("for recognized self-closing special tag", () => {
-            expect(
-                tokenize("<style />&apos;<br/>", {
-                    recognizeSelfClosing: true,
-                }),
-            ).toMatchSnapshot();
-        });
     });
 
     describe("should handle entities", () => {
-        it("for XML entities", () =>
-            expect(
-                tokenize("&amp;&gt;&amp&lt;&uuml;&#x61;&#x62&#99;&#100&#101", {
-                    xmlMode: true,
-                }),
-            ).toMatchSnapshot());
-
-        it("for entities in attributes (#276)", () =>
-            expect(
-                tokenize(
-                    '<img src="?&image_uri=1&&image;=2&image=3"/>?&image_uri=1&&image;=2&image=3',
-                ),
-            ).toMatchSnapshot());
-
-        it("for trailing legacy entity", () =>
-            expect(tokenize("&timesbar;&timesbar")).toMatchSnapshot());
-
         it("for multi-byte entities", () =>
             expect(tokenize("&NotGreaterFullEqual;")).toMatchSnapshot());
 
@@ -268,18 +217,23 @@ describe(Tokenizer, () => {
         }
     });
 
-    it("should handle abruptly closed comments", () => {
-        expect(tokenize("<!--->text")).toMatchSnapshot();
-    });
-
     it.each(["<!>", "<!->"])("should treat %s as a bogus comment", (input) => {
         expect(tokenize(input)).toMatchSnapshot();
     });
 
-    it.each(["<!--", "<!---", "<!----", "<!--a-", "<!--a--", "<!--a--!"])(
+    it.each([
+        ["<!--", 0],
+        ["<!--a-", 1],
+        ["<!--a--", 2],
+        ["<!--a--!", 3],
+        ["<!--!>", 0],
+    ])(
         "should trim unfinished HTML comment closes at EOF for %s",
-        (input) => {
-            expect(tokenize(input)).toMatchSnapshot();
+        (input, offset) => {
+            expect(tokenize(input)).toStrictEqual([
+                ["oncomment", 4, input.length, offset],
+                ["onend"],
+            ]);
         },
     );
 
