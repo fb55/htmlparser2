@@ -200,8 +200,6 @@ export default class Tokenizer {
     private sequenceIndex = 0;
     /** Indicates whether the end of the input has been handled. */
     private finished = false;
-    /** Counts `reset()` calls, so a callback's reset can be detected. */
-    private resets = 0;
     /** Indicates whether the tokenizer has been paused. */
     running = true;
 
@@ -577,19 +575,7 @@ export default class Tokenizer {
             return;
         }
 
-        const { resets } = this;
         this.cbs.onopentagname(this.sectionStart, this.index);
-        // A callback may have reset the tokenizer and parsed new input; stay where it ended.
-        if (this.resets !== resets) {
-            if (this.finished) {
-                // The input was also ended and its trailing data emitted.
-                this.sectionStart = this.buffer.length + this.offset;
-                this.index = this.sectionStart - 1;
-            } else {
-                this.index--;
-            }
-            return;
-        }
         this.sectionStart = -1;
         this.state = State.BeforeAttributeName;
         this.stateBeforeAttributeName(c);
@@ -1208,8 +1194,11 @@ export default class Tokenizer {
         }
     }
 
+    /**
+     * Resets the tokenizer to its initial state. Don't call this from inside
+     * one of its callbacks; see `Parser#reset`.
+     */
     reset(): void {
-        this.resets++;
         this.state = State.Text;
         this.buffer = "";
         this.sectionStart = 0;
