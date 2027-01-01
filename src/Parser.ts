@@ -23,7 +23,8 @@ const tableSectionTags = new Set([
     "p",
 ]);
 const ddtTags = new Set(["dd", "dt", "p"]);
-const rtpTags = new Set(["rt", "rp"]);
+const rtpTags = new Set(["rb", "rt", "rp"]);
+const rubyTags = new Set(["rb", "rt", "rp", "rtc"]);
 
 const openImpliesClose = new Map<string, Set<string>>([
     ["colgroup", new Set(["colgroup"])],
@@ -82,6 +83,8 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["xmp", pTag],
     ["rt", rtpTags],
     ["rp", rtpTags],
+    ["rb", rubyTags],
+    ["rtc", rubyTags],
     ["thead", tableSectionTags],
     ["tbody", tableSectionTags],
     ["tfoot", tableSectionTags],
@@ -447,6 +450,15 @@ export class Parser implements Callbacks {
                     this.stack[this.stack.length - 1] === "colgroup" &&
                     this.isInForeignContext()
                 ) &&
+                /*
+                 * `rt` and `rp` close each other anywhere. With `rb` or `rtc`, the
+                 * parent has to be a `ruby`, or an `rtc` in a `ruby`.
+                 */
+                ((impliesClose !== rubyTags &&
+                    this.stack[this.stack.length - 1] !== "rb") ||
+                    this.stack[this.stack.length - 2] === "ruby" ||
+                    (this.stack[this.stack.length - 2] === "rtc" &&
+                        this.stack[this.stack.length - 3] === "ruby")) &&
                 // A table tag closes a `p` only directly in a cell.
                 (this.stack[this.stack.length - 1] !== "p" ||
                     !impliesClose.has("td") ||

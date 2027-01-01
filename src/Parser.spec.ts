@@ -664,6 +664,31 @@ describe("API", () => {
         ]);
     });
 
+    it.each([
+        [
+            "<ruby><rb>a<rt>b<rb>c<rtc>d<rb>e</ruby>",
+            "<ruby><rb></rb><rt></rt><rb></rb><rtc></rtc><rb></rb></ruby>",
+        ],
+        // An `<rtc>` can contain `<rt>` and `<rp>`.
+        [
+            "<ruby><rtc><rt>a<rp>b<rt>c<rb>d</ruby>",
+            "<ruby><rtc><rt></rt><rp></rp><rt></rt></rtc><rb></rb></ruby>",
+        ],
+        // `<rb>` and `<rtc>` need a `<ruby>` as the parent, `<rt>` and `<rp>` don't.
+        ["<rb><rt>", "<rb><rt></rt></rb>"],
+        ["<rtc><rt><rb>", "<rtc><rt><rb></rb></rt></rtc>"],
+        [
+            "<ruby><object><rb><rt>",
+            "<ruby><object><rb><rt></rt></rb></object></ruby>",
+        ],
+        [
+            "<ruby><span><rt>a<rp>b</ruby>",
+            "<ruby><span><rt></rt><rp></rp></span></ruby>",
+        ],
+    ])("should close ruby annotations without an end tag: %s", (html, tags) => {
+        expect(tagEvents(html).join("")).toBe(tags);
+    });
+
     it("should implicitly close <tbody> when <thead> opens", () => {
         const onopentagname = vi.fn<Handler["onopentagname"]>();
         const onclosetag = vi.fn<Handler["onclosetag"]>();
