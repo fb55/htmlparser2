@@ -22,8 +22,83 @@ const tableSectionTags = new Set([
     "th",
     "p",
 ]);
+const liTags = new Set(["li", "p"]);
 const ddtTags = new Set(["dd", "dt", "p"]);
 const rtpTags = new Set(["rt", "rp"]);
+
+/**
+ * HTML elements in the "special" category of the HTML Standard, without void
+ * elements, `address`, `div` and `p`, and the roots of SVG and MathML. A new
+ * `li`, `dd` or `dt` closes the previous one only if that is the innermost of
+ * these.
+ */
+const specialElements = new Set([
+    "applet",
+    "article",
+    "aside",
+    "bgsound",
+    "blockquote",
+    "body",
+    "button",
+    "caption",
+    "center",
+    "colgroup",
+    "dd",
+    "details",
+    "dir",
+    "dl",
+    "dt",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "frameset",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "head",
+    "header",
+    "hgroup",
+    "html",
+    "iframe",
+    "li",
+    "listing",
+    "main",
+    "marquee",
+    "math",
+    "menu",
+    "nav",
+    "noembed",
+    "noframes",
+    "noscript",
+    "object",
+    "ol",
+    "plaintext",
+    "pre",
+    "script",
+    "search",
+    "section",
+    "select",
+    "style",
+    "summary",
+    "svg",
+    "table",
+    "tbody",
+    "td",
+    "template",
+    "textarea",
+    "tfoot",
+    "th",
+    "thead",
+    "title",
+    "tr",
+    "ul",
+    "xmp",
+]);
 
 const openImpliesClose = new Map<string, Set<string>>([
     ["colgroup", new Set(["colgroup"])],
@@ -32,7 +107,7 @@ const openImpliesClose = new Map<string, Set<string>>([
     ["td", new Set(["thead", "th", "td", "p"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
-    ["li", new Set(["li", "p"])],
+    ["li", liTags],
     ["p", pTag],
     ["h1", headingTags],
     ["h2", headingTags],
@@ -318,6 +393,13 @@ export class Parser implements Callbacks {
      */
     private openCounts: Map<string, number> | null = null;
     private readonly foreignContext: ForeignContext[];
+    /**
+     * Positions in `stack` of the outermost open `li`, `dd` or `dt` and of the
+     * special elements inside it. If the last one is an item, a new item of the
+     * same kind closes it. The first entry is always -1, as V8 allocates again
+     * for an array that was empty.
+     */
+    private readonly specialPositions: number[] = [-1];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
     private readonly lowerCaseAttributeNames: boolean;
@@ -437,8 +519,20 @@ export class Parser implements Callbacks {
         const { resets } = this;
         const impliesClose =
             this.impliesCloseEnabled && openImpliesClose.get(name);
+        const isListItem = impliesClose === liTags || impliesClose === ddtTags;
 
         if (impliesClose) {
+            if (isListItem && this.specialPositions.length > 1) {
+                const position =
+                    this.specialPositions[this.specialPositions.length - 1];
+
+                // The previous item closes with everything in it.
+                while (impliesClose.has(this.stack[position])) {
+                    this.popElement(true);
+                    // A callback may have reset the parser.
+                    if (this.resets !== resets) return;
+                }
+            }
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&
@@ -479,6 +573,14 @@ export class Parser implements Callbacks {
             }
 
             if (this.htmlMode) {
+                if (
+                    (isListItem || this.specialPositions.length > 1) &&
+                    !this.isInForeignContext() &&
+                    specialElements.has(name.toLowerCase())
+                ) {
+                    this.specialPositions.push(this.stack.length - 1);
+                }
+
                 if (name === "svg") {
                     this.foreignContext.push(ForeignContext.Svg);
                 } else if (name === "math") {
@@ -528,6 +630,12 @@ export class Parser implements Callbacks {
                 htmlIntegrationElements.has(element))
         ) {
             this.foreignContext.pop();
+        }
+        if (
+            this.specialPositions[this.specialPositions.length - 1] ===
+            this.stack.length
+        ) {
+            this.specialPositions.pop();
         }
         this.cbs.onclosetag?.(element, isImplied);
     }
@@ -952,6 +1060,7 @@ export class Parser implements Callbacks {
         this.startIndex = 0;
         this.endIndex = 0;
         this.buffers.length = 0;
+        this.specialPositions.length = 1;
         this.foreignContext.length = 0;
         this.foreignContext.unshift(ForeignContext.None);
         this.bufferOffset = 0;

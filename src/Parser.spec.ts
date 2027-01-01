@@ -664,6 +664,59 @@ describe("API", () => {
         ]);
     });
 
+    it.each([
+        [
+            "<ul><li><address><div><p><span>a<li>b</ul>",
+            "<ul><li><address><div><p><span></span></p></div></address></li><li></li></ul>",
+        ],
+        [
+            "<dl><dt><div>a<dd><span>b<dt>c</dl>",
+            "<dl><dt><div></div></dt><dd><span></span></dd><dt></dt></dl>",
+        ],
+        // A nested list has its own items, until it is closed.
+        [
+            "<ul><li><ul><li>a<li>b</ul><b>c<li>d</ul>",
+            "<ul><li><ul><li></li><li></li></ul><b></b></li><li></li></ul>",
+        ],
+        ["<li><dd><li>", "<li><dd><li></li></dd></li>"],
+        ["<li><h1><span><h2>", "<li><h1><span><h2></h2></span></h1></li>"],
+        // The HTML inside SVG follows the HTML rules, SVG elements don't.
+        [
+            "<svg><foreignObject><li><mi><desc>a<li>",
+            "<svg><foreignObject><li><mi><desc></desc></mi></li><li></li></foreignObject></svg>",
+        ],
+        ["<svg><li><g><li>", "<svg><li><g><li></li></g></li></svg>"],
+        // An `<svg>` or `<math>` keeps the item around it open.
+        ["<li><svg><desc><li>", "<li><svg><desc><li></li></desc></svg></li>"],
+        ["<li><math><mi><li>", "<li><math><mi><li></li></mi></math></li>"],
+    ])(
+        "should close only the previous item of the same list: %s",
+        (html, tags) => {
+            expect(tagEvents(html).join("")).toBe(tags);
+        },
+    );
+
+    it("should keep an <li> inside <BUTTON> with lowerCaseTags off", () => {
+        const onclosetag = vi.fn<Handler["onclosetag"]>();
+
+        new Parser({ onclosetag }, { lowerCaseTags: false }).write(
+            "<ul><li><BUTTON>a<li>b",
+        );
+
+        expect(onclosetag).not.toHaveBeenCalled();
+    });
+
+    it("should forget an open <li> on reset", () => {
+        const onclosetag = vi.fn<Handler["onclosetag"]>();
+        const parser = new Parser({ onclosetag });
+
+        parser.write("<ul><li>");
+        parser.reset();
+        parser.write("<span><p><b>a<li>");
+
+        expect(onclosetag).not.toHaveBeenCalled();
+    });
+
     it("should implicitly close <tbody> when <thead> opens", () => {
         const onopentagname = vi.fn<Handler["onopentagname"]>();
         const onclosetag = vi.fn<Handler["onclosetag"]>();
