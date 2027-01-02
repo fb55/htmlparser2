@@ -368,8 +368,9 @@ export class Parser implements Callbacks {
             return lower;
         }
 
-        return name.replaceAll(reCapitals, (capitals) =>
-            capitals.toLowerCase(),
+        // `replaceAll` stores every match first, and V8 aborts if there are too many, so long names go in parts.
+        return name.replaceAll(/[^]{1,4096}/g, (part) =>
+            part.replaceAll(reCapitals, (capitals) => capitals.toLowerCase()),
         );
     }
 
