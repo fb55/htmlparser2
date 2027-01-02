@@ -16,16 +16,17 @@ const tableSectionTags = new Set([
     "th",
     "p",
 ]);
+const tableContentTags = new Set(["caption", "td", "th"]);
 const ddtTags = new Set(["dd", "dt", "p"]);
 const rtpTags = new Set(["rt", "rp"]);
 
 const openImpliesClose = new Map<string, Set<string>>([
-    ["caption", tableSectionTags],
-    ["col", new Set(["caption"])],
-    ["colgroup", new Set(["caption", "colgroup"])],
+    ["caption", new Set(["caption", "p"])],
+    ["col", new Set(["caption", "p"])],
+    ["colgroup", new Set(["caption", "colgroup", "p"])],
     ["tr", new Set(["caption", "colgroup", "tr", "th", "td", "p"])],
-    ["th", new Set(["caption", "colgroup", "th", "td", "p"])],
-    ["td", new Set(["caption", "colgroup", "thead", "th", "td", "p"])],
+    ["th", new Set(["caption", "th", "td", "p"])],
+    ["td", new Set(["caption", "thead", "th", "td", "p"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
     ["li", new Set(["li", "p"])],
@@ -106,8 +107,6 @@ const voidElements = new Set([
     "track",
     "wbr",
 ]);
-
-const captionBoundaries = new Set(["table", "template"]);
 
 const foreignContextElements = new Set(["math", "svg"]);
 
@@ -316,12 +315,6 @@ export class Parser implements Callbacks {
      */
     private openCounts: Map<string, number> | null = null;
     private readonly foreignContext: ForeignContext[];
-    /**
-     * Positions in `stack` of the open HTML `caption`, and of each `caption`,
-     * `table` and `template` inside it. If the last one is a `caption`, the
-     * next table tag closes it. Empty if no `caption` is open.
-     */
-    private readonly captionPositions: number[] = [];
     private readonly cbs: Partial<Handler>;
     private readonly lowerCaseTagNames: boolean;
     private readonly lowerCaseAttributeNames: boolean;
@@ -439,40 +432,18 @@ export class Parser implements Callbacks {
         const impliesClose =
             this.impliesCloseEnabled && openImpliesClose.get(name);
 
-        if (impliesClose) {
-            if (
-                this.captionPositions.length > 0 &&
-                impliesClose.has("caption") &&
-                !this.isInForeignContext()
-            ) {
-                const position =
-                    this.captionPositions[this.captionPositions.length - 1];
-
-                // The `caption` closes with everything in it.
-                while (this.stack[position] === "caption") {
-                    this.popElement(true);
-                    // A callback may have reset the parser.
-                    if (this.resets !== resets) return;
-                }
-            }
+        // The HTML table rules don't apply to SVG or MathML elements.
+        if (
+            impliesClose &&
+            !(impliesClose.has("caption") && this.isInForeignContext())
+        ) {
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&
-                /*
-                 * The HTML table rules don't apply to an SVG or MathML
-                 * `caption` or `colgroup`.
-                 */
-                !(
-                    (name === "caption" ||
-                        this.stack[this.stack.length - 1] === "caption" ||
-                        this.stack[this.stack.length - 1] === "colgroup") &&
-                    this.isInForeignContext()
-                ) &&
-                // A table tag closes a `p` only directly in a cell.
+                // A table tag closes a `p` only directly in a cell or `caption`.
                 (this.stack[this.stack.length - 1] !== "p" ||
-                    !impliesClose.has("td") ||
-                    this.stack[this.stack.length - 2] === "td" ||
-                    this.stack[this.stack.length - 2] === "th") &&
+                    !impliesClose.has("caption") ||
+                    tableContentTags.has(this.stack[this.stack.length - 2])) &&
                 // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
                 (name !== "hr" ||
                     this.stack[this.stack.length - 1] === "p" ||
@@ -498,19 +469,6 @@ export class Parser implements Callbacks {
             }
 
             if (this.htmlMode) {
-                if (
-                    (name === "caption" ||
-                        (this.captionPositions.length > 0 &&
-                            captionBoundaries.has(
-                                this.lowerCaseTagNames
-                                    ? name
-                                    : name.toLowerCase(),
-                            ))) &&
-                    !this.isInForeignContext()
-                ) {
-                    this.captionPositions.push(this.stack.length - 1);
-                }
-
                 if (name === "svg") {
                     this.foreignContext.push(ForeignContext.Svg);
                 } else if (name === "math") {
@@ -560,13 +518,6 @@ export class Parser implements Callbacks {
                 htmlIntegrationElements.has(element))
         ) {
             this.foreignContext.pop();
-        }
-        if (
-            this.captionPositions.length > 0 &&
-            this.captionPositions[this.captionPositions.length - 1] ===
-                this.stack.length
-        ) {
-            this.captionPositions.pop();
         }
         this.cbs.onclosetag?.(element, isImplied);
     }
@@ -989,7 +940,6 @@ export class Parser implements Callbacks {
         this.startIndex = 0;
         this.endIndex = 0;
         this.buffers.length = 0;
-        this.captionPositions.length = 0;
         this.foreignContext.length = 0;
         this.foreignContext.unshift(ForeignContext.None);
         this.bufferOffset = 0;
