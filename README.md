@@ -167,25 +167,23 @@ const dom = htmlparser2.parseDocument(data, {
 
 ### Searching the DOM
 
-The [`DomUtils`](https://github.com/fb55/domutils) module (re-exported on the main `htmlparser2` export) provides helpers for finding nodes:
+[`domutils`](https://github.com/fb55/domutils) (installed separately, with `npm install domutils`) provides helpers for finding nodes:
 
 ```js
-import * as htmlparser2 from "htmlparser2";
+import * as DomUtils from "domutils";
+import { parseDocument } from "htmlparser2";
 
-const dom = htmlparser2.parseDocument(`<div><p id="greeting">Hello</p></div>`);
+const dom = parseDocument(`<div><p id="greeting">Hello</p></div>`);
 
 // Find elements by ID, tag name, or class
-const greeting = htmlparser2.DomUtils.getElementById("greeting", dom);
-const paragraphs = htmlparser2.DomUtils.getElementsByTagName("p", dom);
+const greeting = DomUtils.getElementById("greeting", dom);
+const paragraphs = DomUtils.getElementsByTagName("p", dom);
 
 // Find elements with custom test functions
-const all = htmlparser2.DomUtils.findAll(
-    (el) => el.attribs?.class === "active",
-    dom,
-);
+const all = DomUtils.findAll((el) => el.attribs?.class === "active", dom);
 
 // Get text content
-htmlparser2.DomUtils.textContent(greeting); // "Hello"
+DomUtils.textContent(greeting); // "Hello"
 ```
 
 For CSS selector queries, use [`css-select`](https://github.com/fb55/css-select):
@@ -201,17 +199,18 @@ Or, if you'd prefer a jQuery-like API, use [`cheerio`](https://github.com/cheeri
 
 ### Modifying and serializing the DOM
 
-Use `DomUtils` to modify the tree, and [`dom-serializer`](https://github.com/cheeriojs/dom-serializer) (installed separately, with `npm install dom-serializer`) to serialize it back to HTML:
+Use `domutils` to modify the tree, and [`dom-serializer`](https://github.com/cheeriojs/dom-serializer) (installed separately, with `npm install dom-serializer`) to serialize it back to HTML:
 
 ```js
 import render from "dom-serializer";
-import * as htmlparser2 from "htmlparser2";
+import * as DomUtils from "domutils";
+import { parseDocument } from "htmlparser2";
 
-const dom = htmlparser2.parseDocument(`<ul><li>Apple</li><li>Orange</li></ul>`);
+const dom = parseDocument(`<ul><li>Apple</li><li>Orange</li></ul>`);
 
 // Remove the first <li>
-const items = htmlparser2.DomUtils.getElementsByTagName("li", dom);
-htmlparser2.DomUtils.removeElement(items[0]);
+const items = DomUtils.getElementsByTagName("li", dom);
+DomUtils.removeElement(items[0]);
 
 // Serialize back to HTML
 const html = render(dom);
@@ -222,15 +221,16 @@ Other manipulation helpers include `appendChild`, `prependChild`, `append`, `pre
 
 ## Parsing feeds
 
-`htmlparser2` makes it easy to parse RSS, RDF and Atom feeds, by providing a `parseFeed` method:
+Parse an RSS, RDF or Atom feed with `xmlMode`, and pass its nodes to `getFeed` from [`domutils`](https://github.com/fb55/domutils):
 
 ```javascript
-const feed = htmlparser2.parseFeed(content);
+import { getFeed } from "domutils";
+import { parseDocument } from "htmlparser2";
+
+const feed = getFeed(parseDocument(content, { xmlMode: true }).children);
 ```
 
 This returns an object with `type`, `title`, `link`, `description`, `updated`, `author`, and `items` (an array of feed entries), or `null` if the document isn't a recognized feed format.
-
-The `xmlMode` option is enabled by default for `parseFeed`. If you pass custom options, make sure to include `xmlMode: true`.
 
 ## Performance
 

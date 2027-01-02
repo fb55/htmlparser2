@@ -10,12 +10,7 @@ import {
     type Element,
 } from "domhandler";
 
-export {
-    DomHandler,
-    // Old name for DomHandler
-    DomHandler as DefaultHandler,
-    type DomHandlerOptions,
-} from "domhandler";
+export { DomHandler, type DomHandlerOptions } from "domhandler";
 
 /**
  * Combined parser and handler options.
@@ -56,34 +51,8 @@ export function createDocumentStream(
     return new Parser(handler, options);
 }
 
-/*
- * All of the following exports exist for backwards-compatibility.
- * They should probably be removed eventually.
- */
-export * as ElementType from "domelementtype";
 export {
     type Callbacks as TokenizerCallbacks,
     default as Tokenizer,
     QuoteType,
 } from "./Tokenizer.js";
-
-import { type Feed, getFeed } from "domutils";
-
-export { type Feed, getFeed } from "domutils";
-
-const parseFeedDefaultOptions = { xmlMode: true };
-
-/**
- * Parse a feed.
- * @param feed The feed that should be parsed, as a string.
- * @param options Optionally, options for parsing. When using this, you should set `xmlMode` to `true`.
- * @returns The feed, or `null` if the document contains none.
- */
-export function parseFeed(
-    feed: string,
-    options: Options = parseFeedDefaultOptions,
-): Feed | null {
-    return getFeed(parseDocument(feed, options).children);
-}
-
-export * as DomUtils from "domutils";

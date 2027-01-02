@@ -1,13 +1,7 @@
 import { Element } from "domhandler";
 import { describe, expect, it } from "vitest";
 
-import {
-    createDocumentStream,
-    DefaultHandler,
-    DomHandler,
-    type Parser,
-    parseDocument,
-} from "./index.js";
+import { createDocumentStream, type Parser, parseDocument } from "./index.js";
 
 // Add an `attributes` prop to the Element for now, to make it possible for Jest to render DOM nodes.
 Object.defineProperty(Element.prototype, "attributes", {
@@ -48,11 +42,5 @@ describe("Index", () => {
         documentStream.end();
 
         return expect(documentPromise).resolves.toMatchSnapshot();
-    });
-
-    describe("API", () => {
-        it("should export the appropriate APIs", () => {
-            expect(DomHandler).toStrictEqual(DefaultHandler);
-        });
     });
 });
