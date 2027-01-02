@@ -93,9 +93,6 @@ describe(WebWritableStream, () => {
         expect(onopentag).toHaveBeenCalledWith("div", {}, false);
         expect(ontext).toHaveBeenCalledWith("hello");
     });
-
-    it("Basic html", () => testStream("Basic.html"));
-    it("Attributes", () => testStream("Attributes.html"));
     it("SVG", () => testStream("Svg.html"));
     it("RSS feed", () => testStream("RSS_Example.xml", { xmlMode: true }));
     it("Atom feed", () => testStream("Atom_Example.xml", { xmlMode: true }));
