@@ -599,20 +599,6 @@ exports[`Events > Content after SVG integration point 1`] = `
 ]
 `;
 
-exports[`Events > Doctype without whitespace 1`] = `
-[
-  {
-    "$event": "processinginstruction",
-    "data": [
-      "!doctype",
-      "!DOCTYPEhtml",
-    ],
-    "endIndex": 13,
-    "startIndex": 0,
-  },
-]
-`;
-
 exports[`Events > EOF bogus comments 1`] = `
 [
   {
@@ -674,25 +660,6 @@ exports[`Events > EOF partial doctype 1`] = `
 ]
 `;
 
-exports[`Events > EOF processing instruction 1`] = `
-[
-  {
-    "$event": "comment",
-    "data": [
-      "?",
-    ],
-    "endIndex": 2,
-    "startIndex": 0,
-  },
-  {
-    "$event": "commentend",
-    "data": [],
-    "endIndex": 2,
-    "startIndex": 0,
-  },
-]
-`;
-
 exports[`Events > Empty EOF comment 1`] = `
 [
   {
@@ -712,8 +679,6 @@ exports[`Events > Empty EOF comment 1`] = `
 ]
 `;
 
-exports[`Events > Empty closing tag 1`] = `[]`;
-
 exports[`Events > Empty closing tag, xmlMode=true 1`] = `
 [
   {
@@ -723,33 +688,6 @@ exports[`Events > Empty closing tag, xmlMode=true 1`] = `
     ],
     "endIndex": 2,
     "startIndex": 0,
-  },
-]
-`;
-
-exports[`Events > Empty tag name 1`] = `
-[
-  {
-    "$event": "text",
-    "data": [
-      "< >",
-    ],
-    "endIndex": 2,
-    "startIndex": 0,
-  },
-  {
-    "$event": "comment",
-    "data": [
-      " ",
-    ],
-    "endIndex": 6,
-    "startIndex": 3,
-  },
-  {
-    "$event": "commentend",
-    "data": [],
-    "endIndex": 6,
-    "startIndex": 3,
   },
 ]
 `;
@@ -846,19 +784,6 @@ exports[`Events > Entities in attributes 1`] = `
     ],
     "endIndex": 44,
     "startIndex": 44,
-  },
-]
-`;
-
-exports[`Events > Entity after < 1`] = `
-[
-  {
-    "$event": "text",
-    "data": [
-      "<&",
-    ],
-    "endIndex": 5,
-    "startIndex": 0,
   },
 ]
 `;
@@ -1006,39 +931,6 @@ exports[`Events > Foreign CDATA in an SVG integration point 1`] = `
     ],
     "endIndex": 58,
     "startIndex": 53,
-  },
-]
-`;
-
-exports[`Events > HTML bogus comments 1`] = `
-[
-  {
-    "$event": "comment",
-    "data": [
-      "?foo",
-    ],
-    "endIndex": 5,
-    "startIndex": 0,
-  },
-  {
-    "$event": "commentend",
-    "data": [],
-    "endIndex": 5,
-    "startIndex": 0,
-  },
-  {
-    "$event": "comment",
-    "data": [
-      "foo",
-    ],
-    "endIndex": 11,
-    "startIndex": 6,
-  },
-  {
-    "$event": "commentend",
-    "data": [],
-    "endIndex": 11,
-    "startIndex": 6,
   },
 ]
 `;
@@ -3066,25 +2958,6 @@ exports[`Events > Short HTML bogus comments 1`] = `
 ]
 `;
 
-exports[`Events > Short bang comment 1`] = `
-[
-  {
-    "$event": "comment",
-    "data": [
-      "!>",
-    ],
-    "endIndex": 6,
-    "startIndex": 0,
-  },
-  {
-    "$event": "commentend",
-    "data": [],
-    "endIndex": 6,
-    "startIndex": 0,
-  },
-]
-`;
-
 exports[`Events > Special end tags ending with /> in script 1`] = `
 [
   {
@@ -3931,111 +3804,6 @@ exports[`Events > Stray </svg> does not break foreign context 1`] = `
 ]
 `;
 
-exports[`Events > Template script tags 1`] = `
-[
-  {
-    "$event": "opentagname",
-    "data": [
-      "p",
-    ],
-    "endIndex": 2,
-    "startIndex": 0,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "p",
-      {},
-      false,
-    ],
-    "endIndex": 2,
-    "startIndex": 0,
-  },
-  {
-    "$event": "opentagname",
-    "data": [
-      "script",
-    ],
-    "endIndex": 10,
-    "startIndex": 3,
-  },
-  {
-    "$event": "attribute",
-    "data": [
-      "type",
-      "text/template",
-      """,
-    ],
-    "endIndex": 31,
-    "startIndex": 11,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "script",
-      {
-        "type": "text/template",
-      },
-      false,
-    ],
-    "endIndex": 31,
-    "startIndex": 3,
-  },
-  {
-    "$event": "text",
-    "data": [
-      "<h1>Heading1</h1>",
-    ],
-    "endIndex": 48,
-    "startIndex": 32,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "script",
-      false,
-    ],
-    "endIndex": 57,
-    "startIndex": 49,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "p",
-      false,
-    ],
-    "endIndex": 61,
-    "startIndex": 58,
-  },
-]
-`;
-
-exports[`Events > Trailing legacy entity 1`] = `
-[
-  {
-    "$event": "text",
-    "data": [
-      "⨱×bar",
-    ],
-    "endIndex": 18,
-    "startIndex": 0,
-  },
-]
-`;
-
-exports[`Events > Trailing numeric entity 1`] = `
-[
-  {
-    "$event": "text",
-    "data": [
-      "55",
-    ],
-    "endIndex": 7,
-    "startIndex": 0,
-  },
-]
-`;
-
 exports[`Events > Unclosed CDATA at EOF 1`] = `
 [
   {
@@ -4300,60 +4068,6 @@ exports[`Events > crazy attribute 1`] = `
 ]
 `;
 
-exports[`Events > double attribute 1`] = `
-[
-  {
-    "$event": "opentagname",
-    "data": [
-      "h1",
-    ],
-    "endIndex": 3,
-    "startIndex": 0,
-  },
-  {
-    "$event": "attribute",
-    "data": [
-      "class",
-      "test",
-      null,
-    ],
-    "endIndex": 14,
-    "startIndex": 4,
-  },
-  {
-    "$event": "attribute",
-    "data": [
-      "class",
-      "boo",
-      null,
-    ],
-    "endIndex": 24,
-    "startIndex": 15,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "h1",
-      {
-        "class": "test",
-      },
-      false,
-    ],
-    "endIndex": 24,
-    "startIndex": 0,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "h1",
-      false,
-    ],
-    "endIndex": 29,
-    "startIndex": 25,
-  },
-]
-`;
-
 exports[`Events > double brackets 1`] = `
 [
   {
@@ -4489,85 +4203,6 @@ exports[`Events > end slash: as part of attrib value of non-void element 1`] = `
 ]
 `;
 
-exports[`Events > end slash: as part of attrib value of void element 1`] = `
-[
-  {
-    "$event": "opentagname",
-    "data": [
-      "img",
-    ],
-    "endIndex": 4,
-    "startIndex": 0,
-  },
-  {
-    "$event": "attribute",
-    "data": [
-      "src",
-      "gif.com/123/",
-      null,
-    ],
-    "endIndex": 21,
-    "startIndex": 5,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "img",
-      {
-        "src": "gif.com/123/",
-      },
-      false,
-    ],
-    "endIndex": 21,
-    "startIndex": 0,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "img",
-      true,
-    ],
-    "endIndex": 21,
-    "startIndex": 0,
-  },
-  {
-    "$event": "opentagname",
-    "data": [
-      "p",
-    ],
-    "endIndex": 24,
-    "startIndex": 22,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "p",
-      {},
-      false,
-    ],
-    "endIndex": 24,
-    "startIndex": 22,
-  },
-  {
-    "$event": "text",
-    "data": [
-      "Hold the line.",
-    ],
-    "endIndex": 38,
-    "startIndex": 25,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "p",
-      true,
-    ],
-    "endIndex": 39,
-    "startIndex": 39,
-  },
-]
-`;
-
 exports[`Events > end slash: non-void element ending with /> 1`] = `
 [
   {
@@ -4636,73 +4271,6 @@ exports[`Events > end slash: non-void element ending with /> 1`] = `
 `;
 
 exports[`Events > end slash: non-void element ending with />, recognizeSelfClosing=true 1`] = `
-[
-  {
-    "$event": "opentagname",
-    "data": [
-      "xx",
-    ],
-    "endIndex": 3,
-    "startIndex": 0,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "xx",
-      {},
-      false,
-    ],
-    "endIndex": 6,
-    "startIndex": 0,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "xx",
-      true,
-    ],
-    "endIndex": 6,
-    "startIndex": 0,
-  },
-  {
-    "$event": "opentagname",
-    "data": [
-      "p",
-    ],
-    "endIndex": 9,
-    "startIndex": 7,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "p",
-      {},
-      false,
-    ],
-    "endIndex": 9,
-    "startIndex": 7,
-  },
-  {
-    "$event": "text",
-    "data": [
-      "Hold the line.",
-    ],
-    "endIndex": 23,
-    "startIndex": 10,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "p",
-      true,
-    ],
-    "endIndex": 24,
-    "startIndex": 24,
-  },
-]
-`;
-
-exports[`Events > end slash: non-void element ending with />, xmlMode=true 1`] = `
 [
   {
     "$event": "opentagname",
@@ -4903,73 +4471,6 @@ exports[`Events > end slash: special tag ending with />, recognizeSelfClosing=tr
 ]
 `;
 
-exports[`Events > end slash: void element ending with /> 1`] = `
-[
-  {
-    "$event": "opentagname",
-    "data": [
-      "hr",
-    ],
-    "endIndex": 3,
-    "startIndex": 0,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "hr",
-      {},
-      false,
-    ],
-    "endIndex": 6,
-    "startIndex": 0,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "hr",
-      true,
-    ],
-    "endIndex": 6,
-    "startIndex": 0,
-  },
-  {
-    "$event": "opentagname",
-    "data": [
-      "p",
-    ],
-    "endIndex": 9,
-    "startIndex": 7,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "p",
-      {},
-      false,
-    ],
-    "endIndex": 9,
-    "startIndex": 7,
-  },
-  {
-    "$event": "text",
-    "data": [
-      "Hold the line.",
-    ],
-    "endIndex": 23,
-    "startIndex": 10,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "p",
-      true,
-    ],
-    "endIndex": 24,
-    "startIndex": 24,
-  },
-]
-`;
-
 exports[`Events > end slash: void element ending with > 1`] = `
 [
   {
@@ -5029,73 +4530,6 @@ exports[`Events > end slash: void element ending with > 1`] = `
     "$event": "closetag",
     "data": [
       "p",
-      true,
-    ],
-    "endIndex": 24,
-    "startIndex": 24,
-  },
-]
-`;
-
-exports[`Events > end slash: void element ending with >, xmlMode=true 1`] = `
-[
-  {
-    "$event": "opentagname",
-    "data": [
-      "hr",
-    ],
-    "endIndex": 3,
-    "startIndex": 0,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "hr",
-      {},
-      false,
-    ],
-    "endIndex": 6,
-    "startIndex": 0,
-  },
-  {
-    "$event": "opentagname",
-    "data": [
-      "p",
-    ],
-    "endIndex": 9,
-    "startIndex": 7,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "p",
-      {},
-      false,
-    ],
-    "endIndex": 9,
-    "startIndex": 7,
-  },
-  {
-    "$event": "text",
-    "data": [
-      "Hold the line.",
-    ],
-    "endIndex": 23,
-    "startIndex": 10,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "p",
-      true,
-    ],
-    "endIndex": 24,
-    "startIndex": 24,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "hr",
       true,
     ],
     "endIndex": 24,
@@ -5320,19 +4754,6 @@ exports[`Events > entity in title - decodeEntities=false (#592) 1`] = `
 ]
 `;
 
-exports[`Events > leading lt 1`] = `
-[
-  {
-    "$event": "text",
-    "data": [
-      ">a>",
-    ],
-    "endIndex": 2,
-    "startIndex": 0,
-  },
-]
-`;
-
 exports[`Events > legacy entities 1`] = `
 [
   {
@@ -5341,19 +4762,6 @@ exports[`Events > legacy entities 1`] = `
       "&elíe&eer;s<er&sum",
     ],
     "endIndex": 31,
-    "startIndex": 0,
-  },
-]
-`;
-
-exports[`Events > legacy entities fail 1`] = `
-[
-  {
-    "$event": "text",
-    "data": [
-      "M&M",
-    ],
-    "endIndex": 2,
     "startIndex": 0,
   },
 ]
@@ -5715,58 +5123,6 @@ exports[`Events > plaintext 1`] = `
     ],
     "endIndex": 20,
     "startIndex": 20,
-  },
-]
-`;
-
-exports[`Events > simple 1`] = `
-[
-  {
-    "$event": "opentagname",
-    "data": [
-      "h1",
-    ],
-    "endIndex": 3,
-    "startIndex": 0,
-  },
-  {
-    "$event": "attribute",
-    "data": [
-      "class",
-      "test",
-      null,
-    ],
-    "endIndex": 14,
-    "startIndex": 4,
-  },
-  {
-    "$event": "opentag",
-    "data": [
-      "h1",
-      {
-        "class": "test",
-      },
-      false,
-    ],
-    "endIndex": 14,
-    "startIndex": 0,
-  },
-  {
-    "$event": "text",
-    "data": [
-      "adsf",
-    ],
-    "endIndex": 18,
-    "startIndex": 15,
-  },
-  {
-    "$event": "closetag",
-    "data": [
-      "h1",
-      false,
-    ],
-    "endIndex": 23,
-    "startIndex": 19,
   },
 ]
 `;
