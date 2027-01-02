@@ -58,7 +58,7 @@ describe("API", () => {
             class: "a",
         };
         expect(onopentag).toHaveBeenCalledWith("div", expected, false);
-        const attributes = onopentag.mock.calls[0][1];
+        const [[, attributes]] = onopentag.mock.calls;
         expect(Object.keys(attributes)).toStrictEqual([
             "__proto__",
             "constructor",
@@ -676,7 +676,7 @@ describe("API", () => {
         ["end tags nobody opened", "<div>", "</span>"],
         ["repeated form tags", "<div>", "<form>"],
         ["SVG-cased names in an integration point", "<div>", "<clippath>"],
-    ])("should do linear stack work for %s", (_, open, next) => {
+    ])("should do linear stack work for %s", (_name, open, next) => {
         const depth = 500;
         const parser = new Parser({});
         const prefix = next === "<clippath>" ? "<svg><foreignObject>" : "";

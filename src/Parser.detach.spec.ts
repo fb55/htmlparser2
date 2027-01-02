@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { Parser, type ParserOptions } from "./Parser.js";
 
 // V8 lets a slice of 13 or more characters share the string it was cut from.
+// oxlint-disable-next-line vitest/require-hook -- The new V8 context needs the flag to expose its garbage collector.
 setFlagsFromString("--expose-gc");
 const collectGarbage = runInNewContext("gc") as () => void;
 

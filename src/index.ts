@@ -1,14 +1,15 @@
-import { Parser, type ParserOptions } from "./Parser.js";
-
-export type { Handler, ParserOptions } from "./Parser.js";
-export { Parser } from "./Parser.js";
-
 import {
     type Document,
     DomHandler,
     type DomHandlerOptions,
     type Element,
 } from "domhandler";
+import { type Feed, getFeed } from "domutils";
+
+import { Parser, type ParserOptions } from "./Parser.js";
+
+export type { Handler, ParserOptions } from "./Parser.js";
+export { Parser } from "./Parser.js";
 
 export {
     DomHandler,
@@ -49,6 +50,7 @@ export function createDocumentStream(
     elementCallback?: (element: Element) => void,
 ): Parser {
     const handler: DomHandler = new DomHandler(
+        // oxlint-disable-next-line promise/prefer-await-to-callbacks -- The caller gets the document through a callback.
         (error: Error | null) => callback(error, handler.root),
         options,
         elementCallback,
@@ -66,8 +68,6 @@ export {
     default as Tokenizer,
     QuoteType,
 } from "./Tokenizer.js";
-
-import { type Feed, getFeed } from "domutils";
 
 export { type Feed, getFeed } from "domutils";
 

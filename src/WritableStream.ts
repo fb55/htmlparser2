@@ -2,7 +2,9 @@
  * NOTE: If either of these two imports produces a type error,
  * please update your @types/node dependency!
  */
+// oxlint-disable-next-line import/no-nodejs-modules, no-restricted-imports -- This stream is for Node.js.
 import { Writable } from "node:stream";
+// oxlint-disable-next-line import/no-nodejs-modules, no-restricted-imports -- This stream is for Node.js.
 import { StringDecoder } from "node:string_decoder";
 
 import { type Handler, Parser, type ParserOptions } from "./Parser.js";
@@ -28,6 +30,7 @@ export class WritableStream extends Writable {
         if (encoding === "buffer") {
             this._parser.write(this._decoder.write(chunk));
         } else {
+            // oxlint-disable-next-line typescript/restrict-plus-operands, typescript/strict-boolean-expressions -- Here, the chunk is a string, which can be empty.
             this._parser.write((chunk ? this._decoder.end() : "") + chunk);
         }
         callback();

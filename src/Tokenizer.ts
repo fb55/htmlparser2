@@ -171,6 +171,7 @@ const specialStartSequences = new Map<number, Uint8Array>([
 /**
  * Tokenizer implementation used by `Parser`.
  */
+// oxlint-disable-next-line import/no-default-export -- `Parser` and `index` import the class as the default export.
 export default class Tokenizer {
     private readonly cbs: Callbacks;
     /** The current state the tokenizer is in. */
@@ -864,6 +865,7 @@ export default class Tokenizer {
         this.state = State.InEntity;
         this.sectionEnd = this.index;
         this.entityDecoder.startEntity(
+            // oxlint-disable-next-line no-nested-ternary -- It picks one of three modes.
             this.xmlMode
                 ? DecodingMode.Strict
                 : this.baseState === State.Text ||
@@ -932,9 +934,11 @@ export default class Tokenizer {
      *
      * States that are more likely to be hit are higher up, as a performance improvement.
      */
+    // oxlint-disable-next-line complexity -- One case for each state.
     private parse(): void {
         while (this.shouldContinue()) {
             const c = this.buffer.charCodeAt(this.index - this.offset);
+            // oxlint-disable-next-line default-case -- `typescript/switch-exhaustiveness-check` finds states without a case.
             switch (this.state) {
                 case State.Text: {
                     this.stateText(c);

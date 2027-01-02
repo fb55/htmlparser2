@@ -1,6 +1,6 @@
-const { fromCodePoint } = String;
-
 import Tokenizer, { type Callbacks, QuoteType } from "./Tokenizer.js";
+
+const { fromCodePoint } = String;
 
 const formTags = new Set(["input", "option", "optgroup", "select", "textarea"]);
 const pTag = new Set(["p"]);
@@ -286,7 +286,7 @@ export interface Handler {
     onprocessinginstruction(name: string, data: string): void;
 }
 
-const reNameEnd = /\s|\//;
+const reNameEnd = /\s|\//u;
 
 /**
  * Incremental parser implementation.
@@ -425,8 +425,9 @@ export class Parser implements Callbacks {
             return;
         }
 
-        const impliesClose =
-            this.impliesCloseEnabled && openImpliesClose.get(name);
+        const impliesClose = this.impliesCloseEnabled
+            ? openImpliesClose.get(name)
+            : undefined;
 
         if (impliesClose) {
             while (
@@ -443,6 +444,7 @@ export class Parser implements Callbacks {
                     this.stack[this.stack.length - 2] === "td" ||
                     this.stack[this.stack.length - 2] === "th") &&
                 // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
+                // oxlint-disable-next-line no-unmodified-loop-condition -- The other conditions change: `popElement` shortens the stack.
                 (name !== "hr" ||
                     this.stack[this.stack.length - 1] === "p" ||
                     this.stack[this.stack.length - 2] === "select" ||
@@ -532,7 +534,7 @@ export class Parser implements Callbacks {
 
     private getInstructionName(value: string): string {
         const index = value.search(reNameEnd);
-        let name = index < 0 ? value : this.detach(value.substr(0, index));
+        let name = index < 0 ? value : this.detach(value.slice(0, index));
 
         if (this.lowerCaseTagNames) {
             name = name.toLowerCase();
@@ -985,6 +987,7 @@ export class Parser implements Callbacks {
             return;
         }
 
+        // oxlint-disable-next-line typescript/strict-boolean-expressions -- An empty chunk needs no write.
         if (chunk) this.write(chunk);
         this.ended = true;
         this.tokenizer.end();
