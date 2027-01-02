@@ -437,6 +437,10 @@ describe("API", () => {
             "<datalist><button></button></datalist>",
             "<datalist><button></button></datalist>",
         ],
+        [
+            "<datalist><select><option>A</select><input><textarea>B</textarea><datalist></datalist>",
+            "<datalist><select><option></option></select><input></input><textarea></textarea><datalist></datalist></datalist>",
+        ],
         // An <hr> only closes the <option> of a <select>.
         [
             "<select></select><datalist><option>B<hr>",

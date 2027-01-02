@@ -2,14 +2,7 @@ const { fromCodePoint } = String;
 
 import Tokenizer, { type Callbacks, QuoteType } from "./Tokenizer.js";
 
-const formTags = new Set([
-    "input",
-    "option",
-    "optgroup",
-    "select",
-    "datalist",
-    "textarea",
-]);
+const formTags = new Set(["input", "option", "optgroup", "select", "textarea"]);
 const pTag = new Set(["p"]);
 const headingTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
 const tableSectionTags = new Set([
