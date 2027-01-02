@@ -330,6 +330,60 @@ describe("API", () => {
         ]);
     });
 
+    it.each([
+        // Content MathML
+        ['encoding="MathML-Content"', "<plus></plus><ci>x</ci>"],
+        ["", "<plus></plus><ci>x</ci>"],
+        // HTML ignores the slash
+        ['encoding="text/html"', "<plus><ci>x</ci></plus>"],
+        ["Encoding=Application/XHTML+XML", "<plus><ci>x</ci></plus>"],
+        // Only the first one counts
+        ["encoding=a encoding=text/html", "<plus></plus><ci>x</ci>"],
+        ["encoding=text/html encoding=a", "<plus><ci>x</ci></plus>"],
+    ])(
+        "should parse the content of <annotation-xml %s> as %s",
+        (attribute, expected) => {
+            let output = "";
+
+            new Parser({
+                onopentagname(name) {
+                    output += `<${name}>`;
+                },
+                ontext(data) {
+                    output += data;
+                },
+                onclosetag(name) {
+                    output += `</${name}>`;
+                },
+            }).end(
+                `<math><annotation-xml ${attribute}><plus/><ci>x</ci></annotation-xml><none/>y</math>`,
+            );
+
+            expect(output).toBe(
+                `<math><annotation-xml>${expected}</annotation-xml><none></none>y</math>`,
+            );
+        },
+    );
+
+    it.each([
+        // The tag itself is a MathML element, so the slash closes it
+        '<math><annotation-xml encoding="text/html"/><ci/>x</math>',
+        // Not an integration point in SVG
+        '<svg><annotation-xml encoding="text/html"><ci/>x</annotation-xml></svg>',
+    ])("should close <ci/> in %s", (html) => {
+        const events: string[] = [];
+        new Parser({
+            ontext: (data) => events.push(data),
+            onclosetag: (name) => events.push(name),
+        }).end(html);
+
+        expect(events.filter((event) => event !== "annotation-xml")).toEqual([
+            "ci",
+            "x",
+            html.slice(1, 5).replace(/\W/g, ""),
+        ]);
+    });
+
     it("should preserve declaration casing when lowerCaseTags is disabled", () => {
         const onprocessinginstruction =
             vi.fn<Handler["onprocessinginstruction"]>();

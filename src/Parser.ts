@@ -287,6 +287,7 @@ export interface Handler {
 }
 
 const reNameEnd = /\s|\//;
+const reHtmlEncoding = /^(?:text\/html|application\/xhtml\+xml)$/i;
 
 /**
  * Incremental parser implementation.
@@ -303,6 +304,8 @@ export class Parser implements Callbacks {
     private attribname = "";
     private attribvalue = "";
     private attribs: null | Record<string, string> = null;
+    /** The first `encoding` of the current `annotation-xml` tag. */
+    private annotationEncoding: string | null = null;
     private readonly stack: string[] = [];
     /**
      * How many elements of each name `stack` holds, kept once the stack is
@@ -472,7 +475,14 @@ export class Parser implements Callbacks {
                 } else if (name === "math") {
                     this.foreignContext.push(ForeignContext.MathML);
                 } else if (htmlIntegrationElements.has(name)) {
-                    this.foreignContext.push(ForeignContext.None);
+                    // An `annotation-xml` contains HTML only with a matching `encoding`; see `endOpenTag`.
+                    this.foreignContext.push(
+                        name === "annotation-xml"
+                            ? this.foreignContext[
+                                  this.foreignContext.length - 1
+                              ]
+                            : ForeignContext.None,
+                    );
                 }
             }
         }
@@ -483,6 +493,16 @@ export class Parser implements Callbacks {
     private endOpenTag(isImplied: boolean): void {
         this.startIndex = this.openTagStart;
 
+        if (this.annotationEncoding !== null) {
+            const top = this.foreignContext.length - 1;
+            if (
+                this.foreignContext[top] === ForeignContext.MathML &&
+                reHtmlEncoding.test(this.annotationEncoding)
+            ) {
+                this.foreignContext[top] = ForeignContext.None;
+            }
+            this.annotationEncoding = null;
+        }
         if (this.attribs) {
             this.cbs.onopentag?.(this.tagname, this.attribs, isImplied);
             this.attribs = null;
@@ -804,6 +824,13 @@ export class Parser implements Callbacks {
                 this.attribs[this.attribname] = this.attribvalue;
             }
         }
+        if (
+            this.tagname === "annotation-xml" &&
+            this.annotationEncoding === null &&
+            this.attribname.toLowerCase() === "encoding"
+        ) {
+            this.annotationEncoding = this.attribvalue;
+        }
         this.attribvalue = "";
     }
 
@@ -933,6 +960,7 @@ export class Parser implements Callbacks {
         this.attribname = "";
         this.attribvalue = "";
         this.attribs = null;
+        this.annotationEncoding = null;
         this.stack.length = 0;
         this.openCounts = null;
         this.startIndex = 0;
