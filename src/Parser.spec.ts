@@ -573,14 +573,19 @@ describe("API", () => {
         },
     );
 
-    it("should not apply the table rules inside SVG", () => {
-        expect(tagEvents("<svg><caption><td>a<td>b</svg>").join("")).toBe(
-            "<svg><caption><td><td></td></td></caption></svg>",
-        );
-    });
+    it.each(["svg", "math"])(
+        "should not apply the table rules inside <%s>",
+        (root) => {
+            expect(
+                tagEvents(`<${root}><caption><td>a<td>b</${root}>`).join(""),
+            ).toBe(
+                `<${root}><caption><td><td></td></td></caption></${root}>`,
+            );
+        },
+    );
 
     it.each(["svg", "math"])(
-        "should keep a nested <colgroup> nested inside <%s>",
+        "should keep a nested <colgroup> nested inside <%s>",",
         (root) => {
             expect(
                 tagEvents(
