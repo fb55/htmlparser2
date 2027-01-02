@@ -142,6 +142,19 @@ describe(Tokenizer, () => {
         it("for multi-byte entities", () =>
             expect(tokenize("&NotGreaterFullEqual;")).toMatchSnapshot());
 
+        it("for named entities of characters outside the BMP", () =>
+            expect(tokenize("a&Afr;<b c=&Afr;>")).toStrictEqual([
+                ["ontext", 0, 1],
+                ["ontextentity", 0x1_d5_04, 6],
+                ["onopentagname", 7, 8],
+                ["onattribname", 9, 10],
+                ["onattribentity", 0x1_d5_04],
+                ["onattribdata", 16, 16],
+                ["onattribend", 1, 16],
+                ["onopentagend", 16],
+                ["onend"],
+            ]));
+
         it("for text across writes and a trailing entity decoded at EOF", () =>
             expect(
                 tokenize((tokenizer) => {

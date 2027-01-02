@@ -62,7 +62,7 @@
         "domelementtype": "^3.0.0",
         "domhandler": "^6.0.0",
         "domutils": "^4.1.2",
-        "entities": "^9.0.0"
+        "entities": "^9.0.1"
     },
     "devDependencies": {
         "@types/node": "^26.6.12",
