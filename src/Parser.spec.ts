@@ -36,6 +36,38 @@ function tagEvents(html: string): string[] {
 }
 
 describe("API", () => {
+    it("should lowercase only A-Z in HTML names", () => {
+        const onopentag = vi.fn<Handler["onopentag"]>();
+        const onclosetag = vi.fn<Handler["onclosetag"]>();
+        // The Kelvin sign (U+212A) and U+0130 have lowercase forms with an ASCII letter.
+        new Parser({ onopentag, onclosetag }).end(
+            "<lin\u{212A} DATA-\u{212A}=one data-k=two><X-Å\u{130}B></LIN\u{212A}>",
+        );
+
+        expect(onopentag.mock.calls).toStrictEqual([
+            ["lin\u{212A}", { "data-\u{212A}": "one", "data-k": "two" }, false],
+            ["x-Å\u{130}b", {}, false],
+        ]);
+        expect(onclosetag.mock.calls).toStrictEqual([
+            ["x-Å\u{130}b", true],
+            ["lin\u{212A}", false],
+        ]);
+    });
+
+    it("should lowercase XML names by Unicode rules if asked to", () => {
+        const onopentag = vi.fn<Handler["onopentag"]>();
+        for (const option of ["lowerCaseTags", "lowerCaseAttributeNames"]) {
+            new Parser({ onopentag }, { xmlMode: true, [option]: true }).end(
+                "<X-Å DATA-Å=one>",
+            );
+        }
+
+        expect(onopentag.mock.calls).toStrictEqual([
+            ["x-å", { "DATA-Å": "one" }, false],
+            ["X-Å", { "data-å": "one" }, false],
+        ]);
+    });
+
     it("should preserve prototype-named attributes", () => {
         const onattribute = vi.fn<Handler["onattribute"]>();
         const onopentag = vi.fn<Handler["onopentag"]>();

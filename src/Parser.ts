@@ -200,13 +200,14 @@ export interface ParserOptions {
     decodeEntities?: boolean;
 
     /**
-     * If set to true, all tags will be lowercased.
+     * Lowercase tag names: only A–Z in HTML, by Unicode rules in XML mode.
      * @default !xmlMode
      */
     lowerCaseTags?: boolean;
 
     /**
-     * If set to `true`, all attribute names will be lowercased. This has noticeable impact on speed.
+     * Lowercase attribute names: only A–Z in HTML, by Unicode rules in XML mode.
+     * This has noticeable impact on speed.
      * @default !xmlMode
      */
     lowerCaseAttributeNames?: boolean;
@@ -293,6 +294,8 @@ export interface Handler {
     onprocessinginstruction(name: string, data: string): void;
 }
 
+const reNonAscii = /\P{ASCII}/u;
+const reCapitals = /[A-Z]+/g;
 const reNameEnd = /\s|\//;
 
 /**
@@ -358,6 +361,19 @@ export class Parser implements Callbacks {
         this.cbs.onparserinit?.(this);
     }
 
+    private lowerCaseName(name: string): string {
+        const lower = name.toLowerCase();
+        // HTML lowercases only A–Z. For ASCII names the result is the same.
+        if (!this.htmlMode || lower === name || !reNonAscii.test(name)) {
+            return lower;
+        }
+
+        // `replaceAll` stores every match first, and V8 aborts if there are too many, so long names go in parts.
+        return name.replaceAll(/[^]{1,4096}/g, (part) =>
+            part.replaceAll(reCapitals, (capitals) => capitals.toLowerCase()),
+        );
+    }
+
     /**
      * Read a tag name from the buffer.
      *
@@ -370,7 +386,7 @@ export class Parser implements Callbacks {
      */
     private readTagName(start: number, endIndex: number): string {
         const name = this.lowerCaseTagNames
-            ? this.getSlice(start, endIndex).toLowerCase()
+            ? this.lowerCaseName(this.getSlice(start, endIndex))
             : this.getSlice(start, endIndex);
 
         if (!(this.lowerCaseTagNames && this.htmlMode)) {
@@ -752,7 +768,7 @@ export class Parser implements Callbacks {
         const name = this.getSlice(start, endIndex);
 
         this.attribname = this.lowerCaseAttributeNames
-            ? name.toLowerCase()
+            ? this.lowerCaseName(name)
             : name;
     }
 
