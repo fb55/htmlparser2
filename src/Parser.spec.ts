@@ -562,8 +562,30 @@ describe("API", () => {
         ]);
     });
 
+    it.each(["caption", "col", "colgroup", "tbody", "tr", "td", "th"])(
+        "should close a <caption> when <%s> opens",
+        (name) => {
+            expect(
+                tagEvents(`<table><caption><p>a<${name}></table>`).join(""),
+            ).toBe(
+                `<table><caption><p></p></caption><${name}></${name}></table>`,
+            );
+        },
+    );
+
     it.each(["svg", "math"])(
-        "should keep a nested <colgroup> nested inside <%s>",
+        "should not apply the table rules inside <%s>",
+        (root) => {
+            expect(
+                tagEvents(`<${root}><caption><td>a<td>b</${root}>`).join(""),
+            ).toBe(
+                `<${root}><caption><td><td></td></td></caption></${root}>`,
+            );
+        },
+    );
+
+    it.each(["svg", "math"])(
+        "should keep a nested <colgroup> nested inside <%s>",",
         (root) => {
             expect(
                 tagEvents(

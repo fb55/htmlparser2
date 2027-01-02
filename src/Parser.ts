@@ -6,6 +6,7 @@ const formTags = new Set(["input", "option", "optgroup", "select", "textarea"]);
 const pTag = new Set(["p"]);
 const headingTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
 const tableSectionTags = new Set([
+    "caption",
     "colgroup",
     "thead",
     "tbody",
@@ -15,14 +16,17 @@ const tableSectionTags = new Set([
     "th",
     "p",
 ]);
+const tableContentTags = new Set(["caption", "td", "th"]);
 const ddtTags = new Set(["dd", "dt", "p"]);
 const rtpTags = new Set(["rt", "rp"]);
 
 const openImpliesClose = new Map<string, Set<string>>([
-    ["colgroup", new Set(["colgroup"])],
-    ["tr", new Set(["colgroup", "tr", "th", "td", "p"])],
-    ["th", new Set(["th", "td", "p"])],
-    ["td", new Set(["thead", "th", "td", "p"])],
+    ["caption", new Set(["caption", "p"])],
+    ["col", new Set(["caption", "p"])],
+    ["colgroup", new Set(["caption", "colgroup", "p"])],
+    ["tr", new Set(["caption", "colgroup", "tr", "th", "td", "p"])],
+    ["th", new Set(["caption", "th", "td", "p"])],
+    ["td", new Set(["caption", "thead", "th", "td", "p"])],
     ["body", new Set(["head", "link", "script"])],
     ["a", new Set(["a"])],
     ["li", new Set(["li", "p"])],
@@ -428,20 +432,18 @@ export class Parser implements Callbacks {
         const impliesClose =
             this.impliesCloseEnabled && openImpliesClose.get(name);
 
-        if (impliesClose) {
+        // The HTML table rules don't apply to SVG or MathML elements.
+        if (
+            impliesClose &&
+            !(impliesClose.has("caption") && this.isInForeignContext())
+        ) {
             while (
                 this.stack.length > 0 &&
                 impliesClose.has(this.stack[this.stack.length - 1]) &&
-                // The HTML table rule doesn't apply to an SVG or MathML `colgroup`.
-                !(
-                    this.stack[this.stack.length - 1] === "colgroup" &&
-                    this.isInForeignContext()
-                ) &&
-                // A table tag closes a `p` only directly in a cell.
+                // A table tag closes a `p` only directly in a cell or `caption`.
                 (this.stack[this.stack.length - 1] !== "p" ||
-                    !impliesClose.has("td") ||
-                    this.stack[this.stack.length - 2] === "td" ||
-                    this.stack[this.stack.length - 2] === "th") &&
+                    !impliesClose.has("caption") ||
+                    tableContentTags.has(this.stack[this.stack.length - 2])) &&
                 // `hr` closes an `option` or `optgroup` only directly in a `select` or its `optgroup`.
                 (name !== "hr" ||
                     this.stack[this.stack.length - 1] === "p" ||
