@@ -450,6 +450,22 @@ describe("API", () => {
             "<tfoot><tr><td>F<tbody>",
             "<tfoot><tr><td></td></tr></tfoot><tbody></tbody>",
         ],
+        [
+            "<table><thead><td>A</td><td>B</td></thead></table>",
+            "<table><thead><td></td><td></td></thead></table>",
+        ],
+        [
+            "<table><thead><th>A</th><td>B</td></thead></table>",
+            "<table><thead><th></th><td></td></thead></table>",
+        ],
+        [
+            "<table><thead><tr><th>H</th></tr><td>A</td></thead></table>",
+            "<table><thead><tr><th></th></tr><td></td></thead></table>",
+        ],
+        [
+            "<table><thead><td>A<tbody><td>B</table>",
+            "<table><thead><td></td></thead><tbody><td></td></tbody></table>",
+        ],
         ["<td>A<th>B", "<td></td><th></th>"],
         ["<p>A<hgroup>B", "<p></p><hgroup></hgroup>"],
         ["<p>A<listing>B", "<p></p><listing></listing>"],
